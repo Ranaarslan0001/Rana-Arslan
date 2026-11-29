@@ -1,0 +1,8 @@
+{
+  "name": "Street Dash Runner",
+  "description": "Sunlit 3-lane 3D street endless runner set in a vibrant neighborhood bazaar with rickshaws, chai trucks, rooftop ramps, gold coins, save-me keys, and arcade powerups.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}

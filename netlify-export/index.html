@@ -1,0 +1,3668 @@
+<!doctype html>
+<html lang="ur" dir="ltr">
+  <head>
+    <meta charset="UTF-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover"
+    />
+    <title>Phursiti Runner 3D</title>
+    <meta
+      name="description"
+      content="Phursiti Runner 3D — sprint down a sunlit neighborhood street, dodge auto-rickshaws and bazaar carts, collect gold coins and cyan keys, and chase new distance records."
+    />
+    <meta property="og:title" content="Phursiti Runner 3D" />
+    <meta
+      property="og:description"
+      content="Sprint down a sunlit 3D neighborhood street in Phursiti Runner 3D, dodge auto-rickshaws and fruit crates, and collect gold coins, keys, and powerups."
+    />
+    <meta property="og:type" content="website" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@600;800&family=Noto+Nastaliq+Urdu:wght@600;700&display=swap"
+      rel="stylesheet"
+    />
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+      :root {
+        --ink: #ffffff;
+        --shadow: rgba(20, 30, 60, 0.55);
+        --sky: #7ad0ff;
+        --gold: #ffd23f;
+        --key: #5be0ff;
+        --btn: #ff5a36;
+        --btn-lip: #c43616;
+        box-sizing: border-box;
+      }
+
+      html,
+      body,
+      #root {
+        margin: 0;
+        padding: 0;
+        width: 100%;
+        height: 100%;
+        overflow: hidden;
+        background: var(--sky);
+        color: var(--ink);
+        font-family: "Baloo 2", system-ui, -apple-system, sans-serif;
+        touch-action: none;
+        user-select: none;
+        -webkit-tap-highlight-color: transparent;
+        overscroll-behavior: none;
+      }
+
+      canvas {
+        display: block;
+      }
+
+      .font-baloo {
+        font-family: "Baloo 2", system-ui, sans-serif;
+      }
+
+      .font-urdu {
+        font-family: "Noto Nastaliq Urdu", "Baloo 2", system-ui, sans-serif;
+      }
+
+      .tabular-nums {
+        font-variant-numeric: tabular-nums;
+      }
+
+      .gali-text-shadow {
+        text-shadow: 0 2px 0 var(--shadow), 0 4px 10px rgba(15, 23, 42, 0.35);
+      }
+
+      .gali-stroke {
+        paint-order: stroke fill;
+        -webkit-text-stroke: 4px rgba(20, 30, 60, 0.82);
+        text-shadow: 0 3px 0 rgba(20, 30, 60, 0.65);
+      }
+
+      .safe-top {
+        padding-top: max(10px, env(safe-area-inset-top, 0px));
+      }
+
+      .safe-bottom {
+        padding-bottom: max(12px, env(safe-area-inset-bottom, 0px));
+      }
+
+      .arcade-btn {
+        background-color: var(--btn);
+        box-shadow: 0 5px 0 var(--btn-lip), 0 10px 22px rgba(20, 30, 60, 0.35);
+        transition:
+          transform 120ms cubic-bezier(0.16, 1, 0.3, 1),
+          box-shadow 120ms cubic-bezier(0.16, 1, 0.3, 1),
+          filter 120ms ease;
+      }
+
+      .arcade-btn:hover {
+        filter: brightness(1.06);
+      }
+
+      .arcade-btn:active {
+        transform: translateY(3px);
+        box-shadow: 0 2px 0 var(--btn-lip), 0 5px 12px rgba(20, 30, 60, 0.3);
+      }
+
+      @keyframes msgPop {
+        0% {
+          opacity: 0;
+          transform: translateY(10px) scale(0.92);
+        }
+        18% {
+          opacity: 1;
+          transform: translateY(0) scale(1.04);
+        }
+        82% {
+          opacity: 1;
+          transform: translateY(0) scale(1);
+        }
+        100% {
+          opacity: 0;
+          transform: translateY(-8px) scale(0.96);
+        }
+      }
+
+      .msg-banner-anim {
+        animation: msgPop 1.6s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+      }
+
+      @media (prefers-reduced-motion: reduce) {
+        .msg-banner-anim {
+          animation: none;
+        }
+      }
+    </style>
+    <script type="importmap">
+      {
+        "imports": {
+          "three": "https://cdn.jsdelivr.net/npm/three@0.174.0/build/three.module.js",
+          "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.174.0/examples/jsm/",
+          "react": "https://esm.sh/react@19.0.1",
+          "react-dom/client": "https://esm.sh/react-dom@19.0.1/client",
+          "htm": "https://esm.sh/htm@3.1.1"
+        }
+      }
+    </script>
+  </head>
+  <body data-state="title">
+    <div id="root"></div>
+
+    <script type="module">
+      import React, { useCallback, useEffect, useRef, useState } from 'react';
+      import { createRoot } from 'react-dom/client';
+      import htm from 'htm';
+      import * as THREE from 'three';
+      import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+
+      const html = htm.bind(React.createElement);
+
+      // =========================================================================
+      // 1. CONSTANTS, RUNNER LOGIC, MISSIONS, LEADERBOARD & LOGIN STREAK
+      // =========================================================================
+      const LANE_WIDTH = 2.65;
+      const LANES = [-1, 0, 1];
+      const BASE_SPEED = 15.5;
+      const MAX_SPEED = 36.0;
+      const SPEED_ACCEL = 0.24;
+      const GRAVITY = -36.0;
+      const JUMP_VELOCITY = 13.6;
+      const SUPER_JUMP_VELOCITY = 17.4;
+      const SLIDE_DURATION = 0.72;
+      const PLAYER_HALF_WIDTH = 0.42;
+      const PLAYER_STAND_HEIGHT = 1.68;
+      const PLAYER_SLIDE_HEIGHT = 0.78;
+      const PLAYER_HALF_DEPTH = 0.4;
+
+      const POWERUP_DURATIONS = {
+        magnet: 10,
+        multiplier: 12,
+        jetpack: 6.5,
+        sneakers: 11,
+      };
+
+      const HOVERBOARD_DURATION = 16;
+      const HOVERBOARD_COOLDOWN = 4;
+      const INITIAL_BOARDS = 10;
+      const BOARD_KEY_COST = 3;
+      const AD_REWARD_BOARDS = 1;
+      const AD_REWARD_KEYS = 2;
+
+      const CHARACTERS = [
+        {
+          id: 'ubaid',
+          name: 'Ubaid',
+          tagline: 'White Lion Boss',
+          unlockCoins: 0,
+          shirtColor: 0xf8fafc,
+          pantsColor: 0xf1f5f9,
+          accentColor: 0xffd23f,
+          skinColor: 0xf8fafc,
+          hatStyle: 'lion_mane',
+        },
+        {
+          id: 'zain',
+          name: 'Zain',
+          tagline: 'Street Cricket Sprinter',
+          unlockCoins: 0,
+          shirtColor: 0x16a34a,
+          pantsColor: 0x1e293b,
+          accentColor: 0xffd23f,
+          skinColor: 0xd69e72,
+          hatStyle: 'cap',
+        },
+        {
+          id: 'maya',
+          name: 'Maya',
+          tagline: 'Bazaar Parkour Ace',
+          unlockCoins: 150,
+          shirtColor: 0xe11d48,
+          pantsColor: 0x0f172a,
+          accentColor: 0x5be0ff,
+          skinColor: 0xdfa87e,
+          hatStyle: 'headband',
+        },
+        {
+          id: 'babu',
+          name: 'Babu',
+          tagline: 'Chai Chowk Legend',
+          unlockCoins: 350,
+          shirtColor: 0xf59e0b,
+          pantsColor: 0x334155,
+          accentColor: 0xff5a36,
+          skinColor: 0xc98c62,
+          hatStyle: 'aviator',
+        },
+      ];
+
+      const SAVE_STORAGE_KEY = 'gali_dash_3d_save_v1';
+      const MAX_LEADERBOARD_ENTRIES = 5;
+      const STREAK_COIN_REWARDS = [50, 100, 150, 250, 350, 500, 750];
+
+      const ZERO_RUN_MISSION_STATS = {
+        runCoins: 0,
+        distance: 0,
+        score: 0,
+        boardsUsed: 0,
+        jumps: 0,
+        slides: 0,
+        nearMisses: 0,
+        powerups: 0,
+      };
+
+      const DAILY_MISSION_SETS = [
+        [
+          { id: 'coins_500_run', title: 'Collect 500 coins in one run', metric: 'coins_in_run', target: 500, rewardKind: 'keys', rewardAmount: 3 },
+          { id: 'boards_3', title: 'Use 3 hoverboards', metric: 'boards_used', target: 3, rewardKind: 'coins', rewardAmount: 250 },
+          { id: 'jumps_15', title: 'Jump 15 times', metric: 'jumps', target: 15, rewardKind: 'keys', rewardAmount: 2 },
+        ],
+        [
+          { id: 'distance_450_run', title: 'Dash 450m in one run', metric: 'distance_in_run', target: 450, rewardKind: 'coins', rewardAmount: 300 },
+          { id: 'slides_10', title: 'Slide 10 times', metric: 'slides', target: 10, rewardKind: 'keys', rewardAmount: 2 },
+          { id: 'powerups_3', title: 'Grab 3 street powerups', metric: 'powerups', target: 3, rewardKind: 'coins', rewardAmount: 200 },
+        ],
+        [
+          { id: 'score_1500_run', title: 'Score 1,500 points in one run', metric: 'score_in_run', target: 1500, rewardKind: 'keys', rewardAmount: 3 },
+          { id: 'coins_300_total', title: 'Collect 300 total coins', metric: 'coins_total', target: 300, rewardKind: 'keys', rewardAmount: 2 },
+          { id: 'near_miss_5', title: 'Pull off 5 near misses', metric: 'near_misses', target: 5, rewardKind: 'coins', rewardAmount: 250 },
+        ],
+        [
+          { id: 'coins_500_run_b', title: 'Collect 500 coins in one run', metric: 'coins_in_run', target: 500, rewardKind: 'keys', rewardAmount: 3 },
+          { id: 'boards_3_b', title: 'Use 3 hoverboards', metric: 'boards_used', target: 3, rewardKind: 'keys', rewardAmount: 2 },
+          { id: 'powerups_4', title: 'Grab 4 street powerups', metric: 'powerups', target: 4, rewardKind: 'coins', rewardAmount: 300 },
+        ],
+      ];
+
+      const ANCHOR_DATE_UTC = Date.UTC(2026, 10, 28);
+
+      function getLocalDateKey(now = new Date()) {
+        const y = now.getFullYear();
+        const m = String(now.getMonth() + 1).padStart(2, '0');
+        const d = String(now.getDate()).padStart(2, '0');
+        return `${y}-${m}-${d}`;
+      }
+
+      function getSetIndexForDate(dateKey) {
+        const parts = dateKey.split('-').map(Number);
+        if (parts.length !== 3 || parts.some((n) => !Number.isFinite(n))) return 0;
+        const [y, m, d] = parts;
+        const diffDays = Math.round((Date.UTC(y, m - 1, d) - ANCHOR_DATE_UTC) / 86400000);
+        const len = DAILY_MISSION_SETS.length;
+        return ((diffDays % len) + len) % len;
+      }
+
+      function createDailyMissions(dateKey = getLocalDateKey()) {
+        const templates = DAILY_MISSION_SETS[getSetIndexForDate(dateKey)];
+        return {
+          dateKey,
+          missions: templates.map((t) => ({ ...t, progress: 0, claimed: false })),
+        };
+      }
+
+      function normalizeDailyMissions(existing, dateKey = getLocalDateKey()) {
+        if (!existing || existing.dateKey !== dateKey || !Array.isArray(existing.missions) || existing.missions.length === 0) {
+          return createDailyMissions(dateKey);
+        }
+        const fresh = createDailyMissions(dateKey);
+        const byId = new Map(existing.missions.map((m) => [m.id, m]));
+        return {
+          dateKey,
+          missions: fresh.missions.map((tpl) => {
+            const saved = byId.get(tpl.id);
+            if (!saved) return tpl;
+            const progress = typeof saved.progress === 'number' && saved.progress >= 0 ? Math.min(tpl.target, Math.floor(saved.progress)) : 0;
+            return { ...tpl, progress, claimed: Boolean(saved.claimed) };
+          }),
+        };
+      }
+
+      function applyMissionProgress(state, prevStats, nextStats) {
+        let changed = false;
+        const newlyCompleted = [];
+        const nextMissions = state.missions.map((m) => {
+          if (m.claimed || m.progress >= m.target) return m;
+          let nextProgress = m.progress;
+          switch (m.metric) {
+            case 'coins_in_run':
+              nextProgress = Math.max(m.progress, nextStats.runCoins);
+              break;
+            case 'distance_in_run':
+              nextProgress = Math.max(m.progress, nextStats.distance);
+              break;
+            case 'score_in_run':
+              nextProgress = Math.max(m.progress, nextStats.score);
+              break;
+            case 'boards_used':
+              nextProgress = m.progress + Math.max(0, nextStats.boardsUsed - prevStats.boardsUsed);
+              break;
+            case 'coins_total':
+              nextProgress = m.progress + Math.max(0, nextStats.runCoins - prevStats.runCoins);
+              break;
+            case 'jumps':
+              nextProgress = m.progress + Math.max(0, nextStats.jumps - prevStats.jumps);
+              break;
+            case 'slides':
+              nextProgress = m.progress + Math.max(0, nextStats.slides - prevStats.slides);
+              break;
+            case 'near_misses':
+              nextProgress = m.progress + Math.max(0, nextStats.nearMisses - prevStats.nearMisses);
+              break;
+            case 'powerups':
+              nextProgress = m.progress + Math.max(0, nextStats.powerups - prevStats.powerups);
+              break;
+          }
+          nextProgress = Math.min(m.target, Math.floor(nextProgress));
+          if (nextProgress === m.progress) return m;
+          changed = true;
+          const updated = { ...m, progress: nextProgress };
+          if (nextProgress >= m.target) newlyCompleted.push(updated);
+          return updated;
+        });
+        if (!changed) return { state, changed: false, newlyCompleted };
+        return { state: { ...state, missions: nextMissions }, changed: true, newlyCompleted };
+      }
+
+      function claimMissionReward(save, missionId) {
+        const target = save.dailyMissions.missions.find((m) => m.id === missionId);
+        if (!target || target.claimed || target.progress < target.target) {
+          return { ok: false, save };
+        }
+        const nextMissions = save.dailyMissions.missions.map((m) =>
+          m.id === missionId ? { ...m, claimed: true } : m
+        );
+        return {
+          ok: true,
+          mission: { ...target, claimed: true },
+          save: {
+            ...save,
+            keys: target.rewardKind === 'keys' ? save.keys + target.rewardAmount : save.keys,
+            totalCoins: target.rewardKind === 'coins' ? save.totalCoins + target.rewardAmount : save.totalCoins,
+            dailyMissions: { ...save.dailyMissions, missions: nextMissions },
+          },
+        };
+      }
+
+      function countMissionSummary(state) {
+        let completed = 0;
+        let claimable = 0;
+        let claimed = 0;
+        for (const m of state.missions) {
+          if (m.progress >= m.target) completed++;
+          if (m.progress >= m.target && !m.claimed) claimable++;
+          if (m.claimed) claimed++;
+        }
+        return { completed, claimable, claimed, total: state.missions.length };
+      }
+
+      function isValidCharacterId(id) {
+        return id === 'ubaid' || id === 'zain' || id === 'maya' || id === 'babu';
+      }
+
+      function normalizeLeaderboard(raw) {
+        if (!Array.isArray(raw)) return [];
+        const valid = [];
+        for (let i = 0; i < raw.length; i++) {
+          const item = raw[i];
+          if (!item || typeof item.score !== 'number' || item.score <= 0) continue;
+          valid.push({
+            id: typeof item.id === 'string' && item.id.length > 0 ? item.id : `run_${i}_${Math.floor(item.score)}`,
+            score: Math.floor(item.score),
+            distance: typeof item.distance === 'number' && item.distance >= 0 ? Math.floor(item.distance) : 0,
+            runCoins: typeof item.runCoins === 'number' && item.runCoins >= 0 ? Math.floor(item.runCoins) : 0,
+            characterId: isValidCharacterId(item.characterId) ? item.characterId : 'ubaid',
+            dateKey: typeof item.dateKey === 'string' ? item.dateKey : '',
+          });
+        }
+        valid.sort((a, b) => (b.score !== a.score ? b.score - a.score : b.distance - a.distance));
+        return valid.slice(0, MAX_LEADERBOARD_ENTRIES);
+      }
+
+      function recordLeaderboardScore(entries, candidate) {
+        const cleanScore = Math.floor(candidate.score);
+        if (cleanScore <= 0) return { entries: normalizeLeaderboard(entries), rank: null };
+        const newId = `run_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
+        const nextEntry = {
+          id: newId,
+          score: cleanScore,
+          distance: Math.max(0, Math.floor(candidate.distance)),
+          runCoins: Math.max(0, Math.floor(candidate.runCoins)),
+          characterId: isValidCharacterId(candidate.characterId) ? candidate.characterId : 'ubaid',
+          dateKey: candidate.dateKey,
+        };
+        const combined = [...normalizeLeaderboard(entries), nextEntry].sort((a, b) =>
+          b.score !== a.score ? b.score - a.score : b.distance - a.distance
+        );
+        const top = combined.slice(0, MAX_LEADERBOARD_ENTRIES);
+        const idx = top.findIndex((e) => e.id === newId);
+        return { entries: top, rank: idx >= 0 ? idx + 1 : null };
+      }
+
+      function getDefaultLoginStreak() {
+        return { streakCount: 0, lastClaimDateKey: null };
+      }
+
+      function normalizeLoginStreak(raw) {
+        if (!raw || typeof raw !== 'object') return getDefaultLoginStreak();
+        const streakCount = typeof raw.streakCount === 'number' && raw.streakCount >= 0 ? Math.floor(raw.streakCount) : 0;
+        const lastClaimDateKey =
+          typeof raw.lastClaimDateKey === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(raw.lastClaimDateKey)
+            ? raw.lastClaimDateKey
+            : null;
+        return { streakCount: lastClaimDateKey ? streakCount : 0, lastClaimDateKey };
+      }
+
+      function getPreviousDateKey(dateKey) {
+        const parts = dateKey.split('-').map(Number);
+        if (parts.length !== 3 || parts.some((n) => !Number.isFinite(n))) return dateKey;
+        const [y, m, d] = parts;
+        const prev = new Date(Date.UTC(y, m - 1, d - 1));
+        return `${prev.getUTCFullYear()}-${String(prev.getUTCMonth() + 1).padStart(2, '0')}-${String(prev.getUTCDate()).padStart(2, '0')}`;
+      }
+
+      function getStreakRewardForDay(streakDay) {
+        const idx = Math.max(0, Math.min(STREAK_COIN_REWARDS.length - 1, Math.floor(streakDay) - 1));
+        return STREAK_COIN_REWARDS[idx];
+      }
+
+      function evaluateLoginStreakStatus(streak, todayKey = getLocalDateKey()) {
+        if (streak.lastClaimDateKey === todayKey) {
+          const activeDay = Math.max(1, streak.streakCount);
+          return {
+            canClaimToday: false,
+            claimedToday: true,
+            activeStreakDay: activeDay,
+            todayRewardCoins: getStreakRewardForDay(activeDay),
+            nextDayRewardCoins: getStreakRewardForDay(activeDay + 1),
+          };
+        }
+        const yesterdayKey = getPreviousDateKey(todayKey);
+        const isConsecutive = streak.lastClaimDateKey === yesterdayKey && streak.streakCount > 0;
+        const activeDay = isConsecutive ? streak.streakCount + 1 : 1;
+        return {
+          canClaimToday: true,
+          claimedToday: false,
+          activeStreakDay: activeDay,
+          todayRewardCoins: getStreakRewardForDay(activeDay),
+          nextDayRewardCoins: getStreakRewardForDay(activeDay + 1),
+        };
+      }
+
+      function claimDailyLoginReward(save, todayKey = getLocalDateKey()) {
+        const status = evaluateLoginStreakStatus(save.loginStreak, todayKey);
+        if (!status.canClaimToday) return { ok: false, save, rewardCoins: 0, streakDay: status.activeStreakDay };
+        return {
+          ok: true,
+          rewardCoins: status.todayRewardCoins,
+          streakDay: status.activeStreakDay,
+          save: {
+            ...save,
+            totalCoins: save.totalCoins + status.todayRewardCoins,
+            loginStreak: { streakCount: status.activeStreakDay, lastClaimDateKey: todayKey },
+          },
+        };
+      }
+
+      function getDefaultSaveData() {
+        return {
+          bestScore: 0,
+          totalCoins: 0,
+          keys: 3,
+          boards: INITIAL_BOARDS,
+          unlockedCharacters: ['ubaid', 'zain'],
+          selectedCharacter: 'ubaid',
+          muted: false,
+          dailyMissions: createDailyMissions(),
+          highScores: [],
+          loginStreak: getDefaultLoginStreak(),
+        };
+      }
+
+      function loadSaveData() {
+        try {
+          const raw = localStorage.getItem(SAVE_STORAGE_KEY);
+          if (!raw) return getDefaultSaveData();
+          const parsed = JSON.parse(raw);
+          const defaults = getDefaultSaveData();
+          const unlocked = Array.isArray(parsed.unlockedCharacters)
+            ? parsed.unlockedCharacters.filter((id) => isValidCharacterId(id))
+            : [...defaults.unlockedCharacters];
+          if (!unlocked.includes('zain')) unlocked.push('zain');
+          const hadUbaid = unlocked.includes('ubaid');
+          if (!hadUbaid) unlocked.unshift('ubaid');
+          const selected = !hadUbaid
+            ? 'ubaid'
+            : parsed.selectedCharacter && unlocked.includes(parsed.selectedCharacter)
+            ? parsed.selectedCharacter
+            : 'ubaid';
+          return {
+            bestScore: typeof parsed.bestScore === 'number' && parsed.bestScore >= 0 ? Math.floor(parsed.bestScore) : 0,
+            totalCoins: typeof parsed.totalCoins === 'number' && parsed.totalCoins >= 0 ? Math.floor(parsed.totalCoins) : 0,
+            keys: typeof parsed.keys === 'number' && parsed.keys >= 0 ? Math.floor(parsed.keys) : defaults.keys,
+            boards: typeof parsed.boards === 'number' && parsed.boards >= 0 ? Math.floor(parsed.boards) : defaults.boards,
+            unlockedCharacters: unlocked,
+            selectedCharacter: selected,
+            muted: Boolean(parsed.muted),
+            dailyMissions: normalizeDailyMissions(parsed.dailyMissions),
+            highScores: normalizeLeaderboard(parsed.highScores),
+            loginStreak: normalizeLoginStreak(parsed.loginStreak),
+          };
+        } catch {
+          return getDefaultSaveData();
+        }
+      }
+
+      function persistSaveData(data) {
+        try {
+          localStorage.setItem(SAVE_STORAGE_KEY, JSON.stringify(data));
+        } catch {}
+      }
+
+      function unlockOrSelectCharacter(save, charId) {
+        const cfg = CHARACTERS.find((c) => c.id === charId);
+        if (!cfg) return { ok: false, save, reason: 'Unknown runner' };
+        if (save.unlockedCharacters.includes(charId)) {
+          return { ok: true, save: { ...save, selectedCharacter: charId } };
+        }
+        if (save.totalCoins < cfg.unlockCoins) {
+          return { ok: false, save, reason: `Need ${cfg.unlockCoins - save.totalCoins} more coins` };
+        }
+        return {
+          ok: true,
+          save: {
+            ...save,
+            totalCoins: save.totalCoins - cfg.unlockCoins,
+            unlockedCharacters: [...save.unlockedCharacters, charId],
+            selectedCharacter: charId,
+          },
+        };
+      }
+
+      function laneToX(lane) {
+        return lane * LANE_WIDTH;
+      }
+
+      function computeRunSpeed(elapsedPlaySeconds) {
+        return Math.min(MAX_SPEED, BASE_SPEED + elapsedPlaySeconds * SPEED_ACCEL);
+      }
+
+      function computeEffectiveMultiplier(active) {
+        return active.multiplier > 0 ? 2 : 1;
+      }
+
+      function getObstacleSpec(kind) {
+        switch (kind) {
+          case 'barrier_low':
+            return { length: 1.1, height: 1.05, clearanceBottom: 0, hasRamp: false, rampLength: 0, label: 'Fruit Crate Barricade' };
+          case 'arch_high':
+            return { length: 1.2, height: 2.95, clearanceBottom: 1.05, hasRamp: false, rampLength: 0, label: 'Bazaar Overhead Sign' };
+          case 'rickshaw':
+            return { length: 3.1, height: 2.05, clearanceBottom: 0, hasRamp: false, rampLength: 0, label: 'Auto-Rickshaw' };
+          case 'chai_truck':
+            return { length: 6.2, height: 2.95, clearanceBottom: 0, hasRamp: false, rampLength: 0, label: 'Street Truck' };
+          case 'ramp_truck':
+            return { length: 6.2, height: 2.65, clearanceBottom: 0, hasRamp: true, rampLength: 3.4, label: 'Street Cargo Truck' };
+        }
+      }
+
+      function evaluateObstacleInteraction(playerX, playerY, playerZ, isSliding, obs) {
+        const obsX = laneToX(obs.lane);
+        const dx = Math.abs(playerX - obsX);
+        const laneOverlapX = dx < LANE_WIDTH * 0.36 + PLAYER_HALF_WIDTH;
+        const obsFrontZ = obs.z + obs.length * 0.5;
+        const obsBackZ = obs.z - obs.length * 0.5;
+        const rampFrontZ = obsFrontZ + obs.rampLength;
+        const playerTop = playerY + (isSliding ? PLAYER_SLIDE_HEIGHT : PLAYER_STAND_HEIGHT);
+        const playerFrontZ = playerZ - PLAYER_HALF_DEPTH;
+        const playerBackZ = playerZ + PLAYER_HALF_DEPTH;
+
+        if (obs.hasRamp && laneOverlapX && playerZ <= rampFrontZ && playerZ >= obsFrontZ) {
+          const t = Math.max(0, Math.min(1, (rampFrontZ - playerZ) / obs.rampLength));
+          const rampSurfaceY = t * obs.height;
+          if (playerY >= rampSurfaceY - 1.25) {
+            return { hit: false, onTopY: rampSurfaceY, nearMiss: false, causeLabel: '' };
+          }
+        }
+
+        const zOverlap = playerFrontZ < obsFrontZ && playerBackZ > obsBackZ;
+        if (!zOverlap) return { hit: false, onTopY: null, nearMiss: false, causeLabel: '' };
+
+        if (!laneOverlapX) {
+          const near = dx < LANE_WIDTH * 1.05 && playerY < obs.height;
+          return { hit: false, onTopY: null, nearMiss: near, causeLabel: '' };
+        }
+
+        const roofMargin = obs.kind === 'ramp_truck' && playerZ >= obsFrontZ - 1.8 ? 1.25 : 0.45;
+        if ((obs.kind === 'ramp_truck' || obs.kind === 'chai_truck' || obs.kind === 'rickshaw') && playerY >= obs.height - roofMargin) {
+          return { hit: false, onTopY: obs.height, nearMiss: false, causeLabel: '' };
+        }
+
+        if (obs.clearanceBottom > 0) {
+          if (playerTop <= obs.clearanceBottom || playerY >= obs.height - 0.15) {
+            return { hit: false, onTopY: null, nearMiss: false, causeLabel: '' };
+          }
+          return { hit: true, onTopY: null, nearMiss: false, causeLabel: getObstacleSpec(obs.kind).label };
+        }
+
+        if (playerY >= obs.height - 0.22) {
+          return { hit: false, onTopY: null, nearMiss: false, causeLabel: '' };
+        }
+
+        return { hit: true, onTopY: null, nearMiss: false, causeLabel: getObstacleSpec(obs.kind).label };
+      }
+
+      function generateTrackChunk(startZ, difficulty01, ids, rng = Math.random) {
+        const obstacles = [];
+        const coins = [];
+        const powerups = [];
+        const rows = 2;
+        const rowSpacing = Math.max(18, 25 - difficulty01 * 5.5);
+        let cursorZ = startZ;
+
+        for (let r = 0; r < rows; r++) {
+          const safeLaneIndex = Math.floor(rng() * 3);
+          const safeLane = LANES[safeLaneIndex];
+          const roll = rng();
+          const blockTwoLanes = roll < 0.35 + difficulty01 * 0.38;
+
+          for (let i = 0; i < 3; i++) {
+            const lane = LANES[i];
+            if (lane === safeLane) {
+              const safeRoll = rng();
+              if (safeRoll < 0.22) {
+                const spec = getObstacleSpec('barrier_low');
+                obstacles.push({ id: ids.nextId++, kind: 'barrier_low', lane, z: cursorZ, ...spec });
+                for (let c = -2; c <= 2; c++) {
+                  const arcY = 0.8 + (1 - (c * c) / 5) * 1.45;
+                  coins.push({ id: ids.nextId++, lane, x: laneToX(lane), y: arcY, z: cursorZ + c * 1.35, collected: false });
+                }
+              } else if (safeRoll < 0.42) {
+                const spec = getObstacleSpec('arch_high');
+                obstacles.push({ id: ids.nextId++, kind: 'arch_high', lane, z: cursorZ, ...spec });
+                for (let c = -2; c <= 2; c++) {
+                  coins.push({ id: ids.nextId++, lane, x: laneToX(lane), y: 0.65, z: cursorZ + c * 1.5, collected: false });
+                }
+              } else {
+                for (let c = 0; c < 5; c++) {
+                  const zPos = cursorZ + 4 - c * 2.1;
+                  const isKeySpot = c === 2 && rng() < 0.045;
+                  coins.push({ id: ids.nextId++, lane, x: laneToX(lane), y: 0.85, z: zPos, collected: false, isKey: isKeySpot });
+                }
+                if (rng() < 0.14) {
+                  const pRoll = rng();
+                  const kind = pRoll < 0.28 ? 'magnet' : pRoll < 0.56 ? 'multiplier' : pRoll < 0.8 ? 'sneakers' : 'jetpack';
+                  powerups.push({ id: ids.nextId++, kind, lane, y: 1.15, z: cursorZ - 7.5, collected: false });
+                }
+              }
+              continue;
+            }
+
+            if (!blockTwoLanes && i !== (safeLaneIndex + 1) % 3) {
+              if (rng() < 0.5) {
+                for (let c = 0; c < 3; c++) {
+                  coins.push({ id: ids.nextId++, lane, x: laneToX(lane), y: 0.85, z: cursorZ + 2 - c * 2.0, collected: false });
+                }
+              }
+              continue;
+            }
+
+            const obsRoll = rng();
+            const kind =
+              obsRoll < 0.28 ? 'rickshaw' : obsRoll < 0.52 ? 'ramp_truck' : obsRoll < 0.72 ? 'chai_truck' : obsRoll < 0.86 ? 'barrier_low' : 'arch_high';
+            const spec = getObstacleSpec(kind);
+            obstacles.push({ id: ids.nextId++, kind, lane, z: cursorZ, ...spec });
+
+            if (kind === 'ramp_truck') {
+              for (let c = 0; c < 4; c++) {
+                coins.push({ id: ids.nextId++, lane, x: laneToX(lane), y: spec.height + 0.85, z: cursorZ + 2.2 - c * 1.6, collected: false });
+              }
+            }
+          }
+          cursorZ -= rowSpacing;
+        }
+        return { obstacles, coins, powerups, nextStartZ: cursorZ };
+      }
+
+      function computeReviveKeyCost(revivesUsed) {
+        return Math.min(4, 1 + revivesUsed);
+      }
+
+      function tryActivateHoverboard(boardRemaining, boardCooldown, boardsAvailable = 1) {
+        if (boardRemaining > 0) return { activated: false, boardRemaining, boardCooldown, reason: 'Board already active' };
+        if (boardsAvailable <= 0) return { activated: false, boardRemaining, boardCooldown, reason: 'No Boards! Buy (3 Keys) or Watch Ad' };
+        if (boardCooldown > 0) return { activated: false, boardRemaining, boardCooldown, reason: `Board recharging (${boardCooldown.toFixed(1)}s)` };
+        return { activated: true, boardRemaining: HOVERBOARD_DURATION, boardCooldown: 0 };
+      }
+
+      function buyBoardWithKeys(save) {
+        if (save.keys < BOARD_KEY_COST) {
+          return { ok: false, save, reason: `Need ${BOARD_KEY_COST} Keys (Watch Ad for +${AD_REWARD_KEYS})` };
+        }
+        return { ok: true, save: { ...save, keys: save.keys - BOARD_KEY_COST, boards: save.boards + 1 } };
+      }
+
+      function grantAdReward(save, reward) {
+        if (reward === 'board') return { ...save, boards: save.boards + AD_REWARD_BOARDS };
+        return { ...save, keys: save.keys + AD_REWARD_KEYS };
+      }
+
+      // =========================================================================
+      // 2. WEB AUDIO SOUND SYNTHESIZER
+      // =========================================================================
+      class SoundEngine {
+        constructor() {
+          this.ctx = null;
+          this.muted = false;
+          this.coinCombo = 0;
+          this.lastCoinTime = 0;
+        }
+        setMuted(m) { this.muted = m; }
+        ensureContext() {
+          if (this.muted || typeof window === 'undefined') return null;
+          if (!this.ctx) {
+            const Ctx = window.AudioContext || window.webkitAudioContext;
+            if (!Ctx) return null;
+            this.ctx = new Ctx();
+          }
+          if (this.ctx.state === 'suspended') this.ctx.resume().catch(() => {});
+          return this.ctx;
+        }
+        unlock() { this.ensureContext(); }
+        playTone(freqStart, freqEnd, duration, type, volume, delay = 0) {
+          const ctx = this.ensureContext();
+          if (!ctx) return;
+          const t0 = ctx.currentTime + delay;
+          const osc = ctx.createOscillator();
+          const gain = ctx.createGain();
+          osc.type = type;
+          osc.frequency.setValueAtTime(freqStart, t0);
+          osc.frequency.exponentialRampToValueAtTime(Math.max(40, freqEnd), t0 + duration);
+          gain.gain.setValueAtTime(0.0001, t0);
+          gain.gain.linearRampToValueAtTime(volume, t0 + 0.012);
+          gain.gain.exponentialRampToValueAtTime(0.0001, t0 + duration);
+          osc.connect(gain);
+          gain.connect(ctx.destination);
+          osc.start(t0);
+          osc.stop(t0 + duration + 0.02);
+        }
+        playCoin() {
+          const now = performance.now();
+          this.coinCombo = now - this.lastCoinTime < 450 ? Math.min(8, this.coinCombo + 1) : 0;
+          this.lastCoinTime = now;
+          const f = Math.pow(1.05946, this.coinCombo);
+          this.playTone(880 * f, 1320 * f, 0.11, 'triangle', 0.12);
+        }
+        playKey() {
+          this.playTone(740, 987, 0.1, 'sine', 0.14, 0);
+          this.playTone(987, 1480, 0.18, 'triangle', 0.14, 0.08);
+        }
+        playJump(superJump = false) {
+          this.playTone(superJump ? 280 : 240, superJump ? 740 : 520, superJump ? 0.2 : 0.14, superJump ? 'triangle' : 'sine', superJump ? 0.15 : 0.13);
+        }
+        playLand() { this.playTone(130, 58, 0.08, 'triangle', 0.09); }
+        playSlide() { this.playTone(360, 150, 0.14, 'sawtooth', 0.06); }
+        playDodge() {
+          const j = 0.94 + Math.random() * 0.12;
+          this.playTone(320 * j, 460 * j, 0.075, 'sine', 0.07);
+        }
+        playNearMiss() { this.playTone(620, 880, 0.09, 'sine', 0.09); }
+        playPowerup() {
+          this.playTone(523.25, 659.25, 0.1, 'triangle', 0.13, 0);
+          this.playTone(659.25, 783.99, 0.1, 'triangle', 0.13, 0.07);
+          this.playTone(783.99, 1046.5, 0.18, 'triangle', 0.15, 0.14);
+        }
+        playCrash() {
+          this.playTone(180, 52, 0.28, 'sawtooth', 0.18, 0);
+          this.playTone(110, 42, 0.34, 'square', 0.11, 0.04);
+        }
+        playRevive() {
+          this.playTone(440, 660, 0.12, 'sine', 0.14, 0);
+          this.playTone(660, 880, 0.12, 'sine', 0.14, 0.09);
+          this.playTone(880, 1320, 0.24, 'triangle', 0.16, 0.18);
+        }
+        playBoardOpen() {
+          this.playTone(360, 720, 0.11, 'triangle', 0.14, 0);
+          this.playTone(540, 1080, 0.16, 'sine', 0.14, 0.06);
+        }
+        playBoardBreak() {
+          this.playTone(520, 180, 0.18, 'sawtooth', 0.13, 0);
+          this.playTone(660, 990, 0.16, 'triangle', 0.14, 0.06);
+        }
+      }
+      const soundEngine = new SoundEngine();
+
+      // =========================================================================
+      // 3. PROCEDURAL CANVAS TEXTURES & 3D MODELS
+      // =========================================================================
+      function configureColorTexture(canvas, repeatX, repeatY, maxAnisotropy) {
+        const tex = new THREE.CanvasTexture(canvas);
+        tex.colorSpace = THREE.SRGBColorSpace;
+        tex.wrapS = THREE.RepeatWrapping;
+        tex.wrapT = THREE.RepeatWrapping;
+        tex.repeat.set(repeatX, repeatY);
+        tex.anisotropy = maxAnisotropy;
+        tex.needsUpdate = true;
+        return tex;
+      }
+
+      function createGaliTextures(renderer) {
+        const maxAnisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
+        const size = 512;
+        const colorCanvas = document.createElement('canvas');
+        colorCanvas.width = size;
+        colorCanvas.height = size;
+        const ctx = colorCanvas.getContext('2d');
+        const bumpCanvas = document.createElement('canvas');
+        bumpCanvas.width = size;
+        bumpCanvas.height = size;
+        const bCtx = bumpCanvas.getContext('2d');
+
+        ctx.fillStyle = '#3b4252';
+        ctx.fillRect(0, 0, size, size);
+        bCtx.fillStyle = '#707070';
+        bCtx.fillRect(0, 0, size, size);
+
+        for (let i = 0; i < 2400; i++) {
+          const x = (i * 73) % size;
+          const y = (i * 137) % size;
+          const r = 1 + (i % 3);
+          ctx.fillStyle = i % 2 === 0 ? 'rgba(255,255,255,0.045)' : 'rgba(15,23,42,0.08)';
+          ctx.fillRect(x, y, r, r);
+          bCtx.fillStyle = i % 2 === 0 ? '#888888' : '#585858';
+          bCtx.fillRect(x, y, r, r);
+        }
+
+        const curbW = Math.floor(size * 0.11);
+        ctx.fillStyle = '#d97757';
+        ctx.fillRect(0, 0, curbW, size);
+        ctx.fillRect(size - curbW, 0, curbW, size);
+        ctx.fillStyle = '#f3e5d0';
+        ctx.fillRect(curbW - 8, 0, 8, size);
+        ctx.fillRect(size - curbW, 0, 8, size);
+        ctx.fillStyle = 'rgba(70,30,20,0.28)';
+        bCtx.fillStyle = '#404040';
+        for (let y = 0; y < size; y += 32) {
+          ctx.fillRect(0, y, curbW - 8, 3);
+          ctx.fillRect(size - curbW + 8, y, curbW - 8, 3);
+          bCtx.fillRect(0, y, curbW, 3);
+          bCtx.fillRect(size - curbW, y, curbW, 3);
+        }
+        const lane1X = Math.floor(size * 0.37);
+        const lane2X = Math.floor(size * 0.63);
+        ctx.fillStyle = '#f8fafc';
+        for (let y = 18; y < size; y += 64) {
+          ctx.fillRect(lane1X - 4, y, 8, 34);
+          ctx.fillRect(lane2X - 4, y, 8, 34);
+        }
+
+        const roadAlbedo = configureColorTexture(colorCanvas, 1, 6, maxAnisotropy);
+        const roadBump = new THREE.CanvasTexture(bumpCanvas);
+        roadBump.wrapS = THREE.RepeatWrapping;
+        roadBump.wrapT = THREE.RepeatWrapping;
+        roadBump.repeat.set(1, 6);
+        roadBump.anisotropy = maxAnisotropy;
+        roadBump.needsUpdate = true;
+
+        const makeFacade = (baseHex, trimHex) => {
+          const c = document.createElement('canvas');
+          c.width = 256;
+          c.height = 256;
+          const fctx = c.getContext('2d');
+          fctx.fillStyle = baseHex;
+          fctx.fillRect(0, 0, 256, 256);
+          for (let i = 0; i < 420; i++) {
+            fctx.fillStyle = i % 2 === 0 ? 'rgba(255,255,255,0.06)' : 'rgba(0,0,0,0.04)';
+            fctx.fillRect((i * 53) % 256, (i * 97) % 256, 6, 4);
+          }
+          fctx.fillStyle = trimHex;
+          fctx.fillRect(0, 0, 256, 16);
+          fctx.fillRect(0, 122, 256, 12);
+          for (const ry of [34, 154]) {
+            for (const cx of [36, 152]) {
+              fctx.fillStyle = '#fff7ed';
+              fctx.fillRect(cx - 5, ry - 5, 78, 76);
+              fctx.fillStyle = '#1e293b';
+              fctx.fillRect(cx + 4, ry + 4, 60, 58);
+              fctx.fillStyle = 'rgba(255, 210, 63, 0.25)';
+              fctx.fillRect(cx + 8, ry + 8, 22, 48);
+              fctx.fillStyle = '#9a3412';
+              fctx.fillRect(cx - 10, ry, 10, 66);
+              fctx.fillRect(cx + 68, ry, 10, 66);
+            }
+          }
+          return configureColorTexture(c, 1, 1, maxAnisotropy);
+        };
+
+        const ac = document.createElement('canvas');
+        ac.width = 256;
+        ac.height = 128;
+        const actx = ac.getContext('2d');
+        const stripes = ['#ff5a36', '#fff7ed', '#0ea5e9', '#fff7ed'];
+        const sw = 256 / 8;
+        for (let i = 0; i < 8; i++) {
+          actx.fillStyle = stripes[i % stripes.length];
+          actx.fillRect(i * sw, 0, sw, 128);
+        }
+        actx.fillStyle = 'rgba(20, 30, 60, 0.16)';
+        actx.fillRect(0, 114, 256, 14);
+        const awningStripe = configureColorTexture(ac, 1, 1, maxAnisotropy);
+
+        const sc = document.createElement('canvas');
+        sc.width = 128;
+        sc.height = 128;
+        const sctx = sc.getContext('2d');
+        const grad = sctx.createRadialGradient(64, 64, 8, 64, 64, 64);
+        grad.addColorStop(0, 'rgba(15, 23, 42, 0.58)');
+        grad.addColorStop(0.55, 'rgba(15, 23, 42, 0.25)');
+        grad.addColorStop(1, 'rgba(15, 23, 42, 0)');
+        sctx.fillStyle = grad;
+        sctx.fillRect(0, 0, 128, 128);
+        const contactShadow = new THREE.CanvasTexture(sc);
+        contactShadow.colorSpace = THREE.SRGBColorSpace;
+        contactShadow.needsUpdate = true;
+
+        const facadeWarm = makeFacade('#f4c095', '#e07a5f');
+        const facadeMint = makeFacade('#b8e0d2', '#4ea8de');
+        const facadeSky = makeFacade('#fde2a7', '#e76f51');
+
+        return {
+          roadAlbedo,
+          roadBump,
+          facadeWarm,
+          facadeMint,
+          facadeSky,
+          awningStripe,
+          contactShadow,
+          dispose: () => {
+            roadAlbedo.dispose();
+            roadBump.dispose();
+            facadeWarm.dispose();
+            facadeMint.dispose();
+            facadeSky.dispose();
+            awningStripe.dispose();
+            contactShadow.dispose();
+          },
+        };
+      }
+
+      function buildHoverboardMesh() {
+        const g = new THREE.Group();
+        const deckMat = new THREE.MeshStandardMaterial({ color: 0xff5a36, roughness: 0.32, metalness: 0.25 });
+        const stripeMat = new THREE.MeshStandardMaterial({ color: 0xffd23f, roughness: 0.25, metalness: 0.55 });
+        const glowMat = new THREE.MeshStandardMaterial({ color: 0x5be0ff, emissive: 0x0ea5e9, emissiveIntensity: 0.85, roughness: 0.2, metalness: 0.6 });
+        const darkMat = new THREE.MeshStandardMaterial({ color: 0x111827, roughness: 0.5, metalness: 0.4 });
+        const deck = new THREE.Mesh(new THREE.BoxGeometry(0.48, 0.06, 1.35), deckMat);
+        deck.castShadow = true;
+        g.add(deck);
+        for (const [zPos, rotX] of [[-0.75, 0.32], [0.75, -0.32]]) {
+          const tip = new THREE.Mesh(new THREE.BoxGeometry(0.44, 0.055, 0.26), deckMat);
+          tip.position.set(0, 0.035, zPos);
+          tip.rotation.x = rotX;
+          g.add(tip);
+        }
+        g.add(new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.068, 1.32), stripeMat));
+        for (const sx of [-0.24, 0.24]) {
+          const rail = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.05, 1.24), glowMat);
+          rail.position.set(sx, 0, 0);
+          g.add(rail);
+        }
+        for (const tz of [-0.44, 0.44]) {
+          const axle = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.05, 0.09), darkMat);
+          axle.position.set(0, -0.06, tz);
+          g.add(axle);
+          for (const wx of [-0.23, 0.23]) {
+            const wheel = new THREE.Mesh(new THREE.CylinderGeometry(0.075, 0.075, 0.06, 10), glowMat);
+            wheel.rotation.z = Math.PI / 2;
+            wheel.position.set(wx, -0.075, tz);
+            g.add(wheel);
+          }
+        }
+        g.position.set(0, -0.03, -0.04);
+        g.visible = false;
+        return g;
+      }
+
+      function makeContactShadow(tex, width, depth) {
+        const geo = new THREE.PlaneGeometry(width, depth);
+        geo.rotateX(-Math.PI / 2);
+        const mat = new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false, opacity: 0.65 });
+        const mesh = new THREE.Mesh(geo, mat);
+        mesh.position.y = 0.02;
+        return mesh;
+      }
+
+      function buildWhiteLionRig(textures) {
+        const root = new THREE.Group();
+        const bodyPivot = new THREE.Group();
+        root.add(bodyPivot);
+        const shadow = makeContactShadow(textures.contactShadow, 1.5, 1.5);
+        root.add(shadow);
+
+        const suitWhiteMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.56, metalness: 0.06 });
+        const shirtMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.65, metalness: 0.04 });
+        const maneMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.85, metalness: 0.02 });
+        const maneShadeMat = new THREE.MeshStandardMaterial({ color: 0xe5e7eb, roughness: 0.88, metalness: 0.02 });
+        const furMat = new THREE.MeshStandardMaterial({ color: 0xf1f5f9, roughness: 0.78, metalness: 0.02 });
+        const goldMat = new THREE.MeshStandardMaterial({ color: 0xffd23f, roughness: 0.22, metalness: 0.85 });
+        const darkMat = new THREE.MeshStandardMaterial({ color: 0x111827, roughness: 0.35, metalness: 0.25 });
+        const amberEyeMat = new THREE.MeshStandardMaterial({ color: 0xf59e0b, emissive: 0xb45309, emissiveIntensity: 0.3, roughness: 0.18 });
+
+        const torso = new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.7, 0.36), suitWhiteMat);
+        torso.position.y = 1.08;
+        torso.castShadow = true;
+        bodyPivot.add(torso);
+        const coatSkirt = new THREE.Mesh(new THREE.BoxGeometry(0.68, 0.22, 0.34), suitWhiteMat);
+        coatSkirt.position.set(0, 0.72, 0.01);
+        bodyPivot.add(coatSkirt);
+        const shirtV = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.42, 0.05), shirtMat);
+        shirtV.position.set(0, 1.18, -0.17);
+        bodyPivot.add(shirtV);
+        for (const sx of [-0.15, 0.15]) {
+          const lapel = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.38, 0.06), suitWhiteMat);
+          lapel.position.set(sx, 1.17, -0.18);
+          lapel.rotation.z = sx * 0.45;
+          bodyPivot.add(lapel);
+        }
+        const chain = new THREE.Mesh(new THREE.TorusGeometry(0.12, 0.022, 8, 16, Math.PI), goldMat);
+        chain.rotation.z = Math.PI;
+        chain.position.set(0, 1.32, -0.19);
+        bodyPivot.add(chain);
+        const pin = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.04, 0.03), goldMat);
+        pin.position.set(0.22, 1.24, -0.2);
+        bodyPivot.add(pin);
+        for (const by of [0.96, 0.83]) {
+          const btn = new THREE.Mesh(new THREE.CylinderGeometry(0.028, 0.028, 0.03, 10), goldMat);
+          btn.rotation.x = Math.PI / 2;
+          btn.position.set(0, by, -0.19);
+          bodyPivot.add(btn);
+        }
+
+        const head = new THREE.Group();
+        head.position.set(0, 1.62, -0.02);
+        const maneBack = new THREE.Mesh(new THREE.DodecahedronGeometry(0.42, 0), maneShadeMat);
+        maneBack.scale.set(1.08, 1.18, 0.92);
+        maneBack.position.set(0, 0.02, 0.12);
+        maneBack.castShadow = true;
+        head.add(maneBack);
+        const maneCrown = new THREE.Mesh(new THREE.DodecahedronGeometry(0.32, 0), maneMat);
+        maneCrown.scale.set(1.15, 0.9, 1.0);
+        maneCrown.position.set(0, 0.24, 0.02);
+        head.add(maneCrown);
+        for (const sx of [-0.24, 0.24]) {
+          const cheekRuff = new THREE.Mesh(new THREE.DodecahedronGeometry(0.24, 0), maneMat);
+          cheekRuff.position.set(sx, -0.04, 0.02);
+          head.add(cheekRuff);
+        }
+        const maneDrape = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.34, 0.26), maneShadeMat);
+        maneDrape.position.set(0, -0.26, 0.14);
+        head.add(maneDrape);
+        const skull = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.38, 0.38), furMat);
+        skull.position.set(0, 0.02, -0.08);
+        skull.castShadow = true;
+        head.add(skull);
+        const noseBridge = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.14, 0.16), furMat);
+        noseBridge.position.set(0, 0.03, -0.25);
+        noseBridge.rotation.x = 0.25;
+        head.add(noseBridge);
+        const muzzle = new THREE.Mesh(new THREE.BoxGeometry(0.25, 0.16, 0.2), maneMat);
+        muzzle.position.set(0, -0.07, -0.31);
+        head.add(muzzle);
+        const jawShadow = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.05, 0.14), darkMat);
+        jawShadow.position.set(0, -0.15, -0.3);
+        head.add(jawShadow);
+        const nose = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.07, 0.07), darkMat);
+        nose.position.set(0, -0.01, -0.4);
+        head.add(nose);
+        for (const ex of [-0.1, 0.1]) {
+          const es = new THREE.Mesh(new THREE.BoxGeometry(0.095, 0.06, 0.045), darkMat);
+          es.position.set(ex, 0.08, -0.265);
+          head.add(es);
+          const eye = new THREE.Mesh(new THREE.BoxGeometry(0.065, 0.04, 0.05), amberEyeMat);
+          eye.position.set(ex, 0.08, -0.275);
+          head.add(eye);
+          const pupil = new THREE.Mesh(new THREE.BoxGeometry(0.022, 0.036, 0.055), darkMat);
+          pupil.position.set(ex, 0.08, -0.278);
+          head.add(pupil);
+          const brow = new THREE.Mesh(new THREE.BoxGeometry(0.105, 0.035, 0.06), furMat);
+          brow.position.set(ex, 0.125, -0.28);
+          brow.rotation.z = ex * -1.4;
+          head.add(brow);
+        }
+        for (const ex of [-0.21, 0.21]) {
+          const earOuter = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.13, 0.08), furMat);
+          earOuter.position.set(ex, 0.3, -0.05);
+          earOuter.rotation.z = ex * -0.6;
+          head.add(earOuter);
+          const earInner = new THREE.Mesh(new THREE.BoxGeometry(0.065, 0.075, 0.04), darkMat);
+          earInner.position.set(ex, 0.295, -0.08);
+          earInner.rotation.z = ex * -0.6;
+          head.add(earInner);
+        }
+        bodyPivot.add(head);
+
+        const makeLionArm = (side) => {
+          const g = new THREE.Group();
+          g.position.set(side * 0.44, 1.32, 0);
+          const sleeve = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.44, 0.22), suitWhiteMat);
+          sleeve.position.y = -0.2;
+          sleeve.castShadow = true;
+          g.add(sleeve);
+          const paw = new THREE.Mesh(new THREE.BoxGeometry(0.19, 0.19, 0.2), furMat);
+          paw.position.set(0, -0.49, -0.02);
+          paw.castShadow = true;
+          g.add(paw);
+          const pad = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.08, 0.05), darkMat);
+          pad.position.set(0, -0.51, -0.11);
+          g.add(pad);
+          for (const cx of [-0.055, 0, 0.055]) {
+            const claw = new THREE.Mesh(new THREE.BoxGeometry(0.025, 0.05, 0.04), darkMat);
+            claw.position.set(cx, -0.6, -0.08);
+            g.add(claw);
+          }
+          return g;
+        };
+        const leftArm = makeLionArm(-1);
+        const rightArm = makeLionArm(1);
+        bodyPivot.add(leftArm, rightArm);
+
+        const makeLionLeg = (side) => {
+          const g = new THREE.Group();
+          g.position.set(side * 0.17, 0.72, 0);
+          const leg = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.56, 0.24), suitWhiteMat);
+          leg.position.y = -0.28;
+          leg.castShadow = true;
+          g.add(leg);
+          const paw = new THREE.Mesh(new THREE.BoxGeometry(0.25, 0.16, 0.36), furMat);
+          paw.position.set(0, -0.62, -0.05);
+          paw.castShadow = true;
+          g.add(paw);
+          for (const cx of [-0.07, 0, 0.07]) {
+            const claw = new THREE.Mesh(new THREE.BoxGeometry(0.035, 0.05, 0.07), darkMat);
+            claw.position.set(cx, -0.66, -0.24);
+            g.add(claw);
+          }
+          return g;
+        };
+        const leftLeg = makeLionLeg(-1);
+        const rightLeg = makeLionLeg(1);
+        bodyPivot.add(leftLeg, rightLeg);
+
+        const tail = new THREE.Group();
+        tail.position.set(0, 0.78, 0.2);
+        const tailShaft = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.045, 0.58, 8), furMat);
+        tailShaft.rotation.x = Math.PI * 0.38;
+        tailShaft.position.set(0, -0.14, 0.24);
+        tail.add(tailShaft);
+        const tailTuft = new THREE.Mesh(new THREE.DodecahedronGeometry(0.11, 0), maneShadeMat);
+        tailTuft.position.set(0, -0.26, 0.48);
+        tail.add(tailTuft);
+        bodyPivot.add(tail);
+
+        const jetpackMesh = new THREE.Group();
+        jetpackMesh.position.set(0, 1.06, 0.32);
+        const canMat = new THREE.MeshStandardMaterial({ color: 0xff5a36, roughness: 0.25, metalness: 0.65 });
+        const nozzleMat = new THREE.MeshStandardMaterial({ color: 0xffd23f, emissive: 0xff7b00, emissiveIntensity: 0.7, roughness: 0.3 });
+        for (const s of [-0.14, 0.14]) {
+          const cyl = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.09, 0.48, 12), canMat);
+          cyl.position.x = s;
+          jetpackMesh.add(cyl);
+          const cone = new THREE.Mesh(new THREE.ConeGeometry(0.08, 0.18, 10), nozzleMat);
+          cone.rotation.x = Math.PI;
+          cone.position.set(s, -0.3, 0);
+          jetpackMesh.add(cone);
+        }
+        jetpackMesh.visible = false;
+        bodyPivot.add(jetpackMesh);
+
+        const boardMesh = buildHoverboardMesh();
+        bodyPivot.add(boardMesh);
+
+        return { root, bodyPivot, head, leftArm, rightArm, leftLeg, rightLeg, tail, jetpackMesh, boardMesh, shadow };
+      }
+
+      function buildRunnerRig(cfg, textures) {
+        if (cfg.hatStyle === 'lion_mane') return buildWhiteLionRig(textures);
+
+        const root = new THREE.Group();
+        const bodyPivot = new THREE.Group();
+        root.add(bodyPivot);
+        const shadow = makeContactShadow(textures.contactShadow, 1.35, 1.35);
+        root.add(shadow);
+
+        const shirtMat = new THREE.MeshStandardMaterial({ color: cfg.shirtColor, roughness: 0.72, metalness: 0.05 });
+        const pantsMat = new THREE.MeshStandardMaterial({ color: cfg.pantsColor, roughness: 0.82, metalness: 0.05 });
+        const accentMat = new THREE.MeshStandardMaterial({ color: cfg.accentColor, roughness: 0.35, metalness: 0.25 });
+        const skinMat = new THREE.MeshStandardMaterial({ color: cfg.skinColor, roughness: 0.65, metalness: 0.02 });
+        const shoeMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.4, metalness: 0.1 });
+        const darkMat = new THREE.MeshStandardMaterial({ color: 0x111827, roughness: 0.35, metalness: 0.3 });
+
+        const torso = new THREE.Mesh(new THREE.BoxGeometry(0.54, 0.62, 0.3), shirtMat);
+        torso.position.y = 1.02;
+        torso.castShadow = true;
+        bodyPivot.add(torso);
+        const pack = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.44, 0.18), accentMat);
+        pack.position.set(0, 1.02, 0.22);
+        pack.castShadow = true;
+        bodyPivot.add(pack);
+
+        const head = new THREE.Group();
+        head.position.set(0, 1.48, 0);
+        const skull = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.38, 0.38), skinMat);
+        skull.castShadow = true;
+        head.add(skull);
+
+        if (cfg.hatStyle === 'cap') {
+          const capCrown = new THREE.Mesh(new THREE.BoxGeometry(0.41, 0.16, 0.41), accentMat);
+          capCrown.position.y = 0.16;
+          head.add(capCrown);
+          const visor = new THREE.Mesh(new THREE.BoxGeometry(0.41, 0.06, 0.24), darkMat);
+          visor.position.set(0, 0.11, -0.24);
+          head.add(visor);
+        } else if (cfg.hatStyle === 'headband') {
+          const hair = new THREE.Mesh(new THREE.BoxGeometry(0.41, 0.16, 0.42), darkMat);
+          hair.position.y = 0.16;
+          head.add(hair);
+          const band = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.08, 0.42), accentMat);
+          band.position.y = 0.07;
+          head.add(band);
+        } else {
+          const hair = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.13, 0.4), darkMat);
+          hair.position.y = 0.15;
+          head.add(hair);
+          const shades = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.09, 0.08), darkMat);
+          shades.position.set(0, 0.03, -0.19);
+          head.add(shades);
+        }
+        bodyPivot.add(head);
+
+        const makeArm = (side) => {
+          const g = new THREE.Group();
+          g.position.set(side * 0.35, 1.26, 0);
+          const sleeve = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.26, 0.16), shirtMat);
+          sleeve.position.y = -0.11;
+          sleeve.castShadow = true;
+          g.add(sleeve);
+          const forearm = new THREE.Mesh(new THREE.BoxGeometry(0.13, 0.28, 0.13), skinMat);
+          forearm.position.y = -0.34;
+          forearm.castShadow = true;
+          g.add(forearm);
+          return g;
+        };
+        const leftArm = makeArm(-1);
+        const rightArm = makeArm(1);
+        bodyPivot.add(leftArm, rightArm);
+
+        const makeLeg = (side) => {
+          const g = new THREE.Group();
+          g.position.set(side * 0.15, 0.72, 0);
+          const leg = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.56, 0.2), pantsMat);
+          leg.position.y = -0.28;
+          leg.castShadow = true;
+          g.add(leg);
+          const shoe = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.16, 0.34), shoeMat);
+          shoe.position.set(0, -0.62, -0.05);
+          shoe.castShadow = true;
+          g.add(shoe);
+          const sole = new THREE.Mesh(new THREE.BoxGeometry(0.23, 0.05, 0.35), accentMat);
+          sole.position.set(0, -0.69, -0.05);
+          g.add(sole);
+          return g;
+        };
+        const leftLeg = makeLeg(-1);
+        const rightLeg = makeLeg(1);
+        bodyPivot.add(leftLeg, rightLeg);
+
+        const jetpackMesh = new THREE.Group();
+        jetpackMesh.position.set(0, 1.04, 0.28);
+        const canMat = new THREE.MeshStandardMaterial({ color: 0xff5a36, roughness: 0.25, metalness: 0.65 });
+        const nozzleMat = new THREE.MeshStandardMaterial({ color: 0xffd23f, emissive: 0xff7b00, emissiveIntensity: 0.7, roughness: 0.3 });
+        for (const s of [-0.14, 0.14]) {
+          const cyl = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.09, 0.48, 12), canMat);
+          cyl.position.x = s;
+          jetpackMesh.add(cyl);
+          const cone = new THREE.Mesh(new THREE.ConeGeometry(0.08, 0.18, 10), nozzleMat);
+          cone.rotation.x = Math.PI;
+          cone.position.set(s, -0.3, 0);
+          jetpackMesh.add(cone);
+        }
+        jetpackMesh.visible = false;
+        bodyPivot.add(jetpackMesh);
+
+        const boardMesh = buildHoverboardMesh();
+        bodyPivot.add(boardMesh);
+        return { root, bodyPivot, head, leftArm, rightArm, leftLeg, rightLeg, jetpackMesh, boardMesh, shadow };
+      }
+
+      function buildObstacleMesh(kind, textures) {
+        const g = new THREE.Group();
+        g.add(
+          makeContactShadow(
+            textures.contactShadow,
+            kind === 'chai_truck' || kind === 'ramp_truck' ? 2.2 : 1.9,
+            kind === 'chai_truck' || kind === 'ramp_truck' ? 6.4 : kind === 'rickshaw' ? 3.4 : 1.4
+          )
+        );
+
+        if (kind === 'barrier_low') {
+          const woodMat = new THREE.MeshStandardMaterial({ color: 0xd97706, roughness: 0.82 });
+          const stripeMat = new THREE.MeshStandardMaterial({ color: 0xffd23f, roughness: 0.4 });
+          const darkMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.55 });
+          const coneMat = new THREE.MeshStandardMaterial({ color: 0xff5a36, roughness: 0.35 });
+          for (const sx of [-0.85, 0.85]) {
+            const leg = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.96, 0.55), woodMat);
+            leg.position.set(sx, 0.48, 0);
+            leg.castShadow = true;
+            g.add(leg);
+          }
+          const bar = new THREE.Mesh(new THREE.BoxGeometry(2.05, 0.34, 0.18), stripeMat);
+          bar.position.set(0, 0.82, 0);
+          bar.castShadow = true;
+          g.add(bar);
+          for (const bx of [-0.6, 0, 0.6]) {
+            const block = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.35, 0.2), darkMat);
+            block.position.set(bx, 0.82, 0);
+            g.add(block);
+          }
+          const cone = new THREE.Mesh(new THREE.ConeGeometry(0.18, 0.48, 12), coneMat);
+          cone.position.set(0.62, 0.24, 0.28);
+          cone.castShadow = true;
+          g.add(cone);
+          return g;
+        }
+
+        if (kind === 'arch_high') {
+          const poleMat = new THREE.MeshStandardMaterial({ color: 0x475569, roughness: 0.45, metalness: 0.45 });
+          const boardMat = new THREE.MeshStandardMaterial({ color: 0x0ea5e9, roughness: 0.35, metalness: 0.1 });
+          const trimMat = new THREE.MeshStandardMaterial({ color: 0xffd23f, roughness: 0.28, metalness: 0.35 });
+          const flagMat = new THREE.MeshStandardMaterial({ color: 0xff5a36, roughness: 0.7 });
+          for (const sx of [-0.95, 0.95]) {
+            const pillar = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.1, 2.85, 10), poleMat);
+            pillar.position.set(sx, 1.425, 0);
+            pillar.castShadow = true;
+            g.add(pillar);
+          }
+          const board = new THREE.Mesh(new THREE.BoxGeometry(2.1, 1.25, 0.28), boardMat);
+          board.position.set(0, 1.98, 0);
+          board.castShadow = true;
+          g.add(board);
+          const f1 = new THREE.Mesh(new THREE.BoxGeometry(2.18, 0.14, 0.34), trimMat);
+          f1.position.set(0, 1.32, 0);
+          g.add(f1);
+          const f2 = new THREE.Mesh(new THREE.BoxGeometry(2.18, 0.14, 0.34), trimMat);
+          f2.position.set(0, 2.64, 0);
+          g.add(f2);
+          for (let i = -2; i <= 2; i++) {
+            const flag = new THREE.Mesh(new THREE.ConeGeometry(0.11, 0.22, 3), flagMat);
+            flag.rotation.x = Math.PI;
+            flag.position.set(i * 0.36, 1.15, 0.1);
+            g.add(flag);
+          }
+          return g;
+        }
+
+        if (kind === 'rickshaw') {
+          const bodyGreen = new THREE.MeshStandardMaterial({ color: 0x16a34a, roughness: 0.32, metalness: 0.25 });
+          const canopyYellow = new THREE.MeshStandardMaterial({ color: 0xffd23f, roughness: 0.55, metalness: 0.05 });
+          const tireMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.88, metalness: 0.05 });
+          const glassMat = new THREE.MeshStandardMaterial({ color: 0xbae6fd, roughness: 0.12, metalness: 0.45 });
+          const lampMat = new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: 0xffef9e, emissiveIntensity: 0.65, roughness: 0.2 });
+          const hull = new THREE.Mesh(new THREE.BoxGeometry(1.48, 0.78, 2.75), bodyGreen);
+          hull.position.set(0, 0.66, 0);
+          hull.castShadow = true;
+          g.add(hull);
+          const nose = new THREE.Mesh(new THREE.BoxGeometry(0.85, 0.68, 0.55), bodyGreen);
+          nose.position.set(0, 0.62, 1.32);
+          nose.castShadow = true;
+          g.add(nose);
+          const roof = new THREE.Mesh(new THREE.BoxGeometry(1.52, 0.78, 2.35), canopyYellow);
+          roof.position.set(0, 1.44, -0.15);
+          roof.castShadow = true;
+          g.add(roof);
+          const shield = new THREE.Mesh(new THREE.BoxGeometry(1.16, 0.54, 0.1), glassMat);
+          shield.position.set(0, 1.32, 1.05);
+          shield.rotation.x = -0.18;
+          g.add(shield);
+          const lamp = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.14, 0.1, 12), lampMat);
+          lamp.rotation.x = Math.PI / 2;
+          lamp.position.set(0, 0.74, 1.6);
+          g.add(lamp);
+          const wheelGeo = new THREE.CylinderGeometry(0.28, 0.28, 0.18, 14);
+          wheelGeo.rotateZ(Math.PI / 2);
+          const wf = new THREE.Mesh(wheelGeo, tireMat);
+          wf.position.set(0, 0.28, 1.25);
+          g.add(wf);
+          for (const wx of [-0.74, 0.74]) {
+            const wr = new THREE.Mesh(wheelGeo, tireMat);
+            wr.position.set(wx, 0.28, -0.95);
+            g.add(wr);
+          }
+          return g;
+        }
+
+        const truckPaint = new THREE.MeshStandardMaterial({ color: kind === 'ramp_truck' ? 0x0284c7 : 0xe11d48, roughness: 0.35, metalness: 0.2 });
+        const trimGold = new THREE.MeshStandardMaterial({ color: 0xffd23f, roughness: 0.28, metalness: 0.45 });
+        const trimTeal = new THREE.MeshStandardMaterial({ color: 0x10b981, roughness: 0.4 });
+        const cabMat = new THREE.MeshStandardMaterial({ color: 0xff5a36, roughness: 0.32, metalness: 0.25 });
+        const glassMat = new THREE.MeshStandardMaterial({ color: 0xbae6fd, roughness: 0.12, metalness: 0.45 });
+        const tireMat = new THREE.MeshStandardMaterial({ color: 0x111827, roughness: 0.88 });
+        const cargoH = kind === 'ramp_truck' ? 2.2 : 2.48;
+        const cargo = new THREE.Mesh(new THREE.BoxGeometry(1.96, cargoH, 4.35), truckPaint);
+        cargo.position.set(0, 0.45 + cargoH / 2, -0.75);
+        cargo.castShadow = true;
+        cargo.receiveShadow = true;
+        g.add(cargo);
+        const sideStripe = new THREE.Mesh(new THREE.BoxGeometry(2.02, 0.28, 4.38), trimGold);
+        sideStripe.position.set(0, 1.35, -0.75);
+        g.add(sideStripe);
+        const roofBorder = new THREE.Mesh(new THREE.BoxGeometry(2.0, 0.18, 4.4), trimTeal);
+        roofBorder.position.set(0, 0.45 + cargoH + 0.06, -0.75);
+        g.add(roofBorder);
+        const cab = new THREE.Mesh(new THREE.BoxGeometry(1.88, 1.75, 1.55), cabMat);
+        cab.position.set(0, 1.32, 2.2);
+        cab.castShadow = true;
+        g.add(cab);
+        if (kind === 'ramp_truck') {
+          const cabDeck = new THREE.Mesh(new THREE.BoxGeometry(1.94, 0.48, 1.65), truckPaint);
+          cabDeck.position.set(0, 2.41, 2.2);
+          cabDeck.castShadow = true;
+          cabDeck.receiveShadow = true;
+          g.add(cabDeck);
+          const deckTrim = new THREE.Mesh(new THREE.BoxGeometry(2.0, 0.18, 1.7), trimTeal);
+          deckTrim.position.set(0, 2.66, 2.2);
+          g.add(deckTrim);
+        } else {
+          const crown = new THREE.Mesh(new THREE.BoxGeometry(1.68, 0.42, 0.36), trimGold);
+          crown.position.set(0, 2.4, 2.55);
+          g.add(crown);
+        }
+        const windshield = new THREE.Mesh(new THREE.BoxGeometry(1.56, 0.65, 0.1), glassMat);
+        windshield.position.set(0, 1.62, 2.98);
+        g.add(windshield);
+        const wheelGeo = new THREE.CylinderGeometry(0.42, 0.42, 0.26, 16);
+        wheelGeo.rotateZ(Math.PI / 2);
+        for (const wz of [-1.85, 2.15]) {
+          for (const wx of [-0.94, 0.94]) {
+            const w = new THREE.Mesh(wheelGeo, tireMat);
+            w.position.set(wx, 0.42, wz);
+            g.add(w);
+          }
+        }
+        if (kind === 'ramp_truck') {
+          const rampMat = new THREE.MeshStandardMaterial({ color: 0xf59e0b, roughness: 0.72 });
+          const railMat = new THREE.MeshStandardMaterial({ color: 0xff5a36, roughness: 0.5 });
+          const rampLen = 3.5;
+          const rampHeight = 2.65;
+          const angle = Math.atan2(rampHeight, rampLen);
+          const hyp = Math.hypot(rampLen, rampHeight);
+          const rampCenterZ = 2.98 + rampLen * 0.5;
+          const plank = new THREE.Mesh(new THREE.BoxGeometry(1.86, 0.16, hyp), rampMat);
+          plank.position.set(0, rampHeight * 0.5 - 0.04, rampCenterZ);
+          plank.rotation.x = angle;
+          plank.castShadow = true;
+          plank.receiveShadow = true;
+          g.add(plank);
+          for (const rx of [-0.9, 0.9]) {
+            const rail = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.24, hyp), railMat);
+            rail.position.set(rx, rampHeight * 0.5 + 0.06, rampCenterZ);
+            rail.rotation.x = angle;
+            g.add(rail);
+          }
+        }
+        return g;
+      }
+
+      function buildCoinMesh(isKey = false) {
+        const g = new THREE.Group();
+        if (isKey) {
+          const keyMat = new THREE.MeshStandardMaterial({ color: 0x5be0ff, emissive: 0x0ea5e9, emissiveIntensity: 0.45, roughness: 0.18, metalness: 0.75 });
+          const bow = new THREE.Mesh(new THREE.TorusGeometry(0.22, 0.07, 10, 18), keyMat);
+          bow.position.y = 0.24;
+          g.add(bow);
+          const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.055, 0.52, 10), keyMat);
+          shaft.position.y = -0.14;
+          g.add(shaft);
+          const t1 = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.07, 0.06), keyMat);
+          t1.position.set(0.1, -0.32, 0);
+          g.add(t1);
+          const t2 = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.07, 0.06), keyMat);
+          t2.position.set(0.08, -0.2, 0);
+          g.add(t2);
+          return g;
+        }
+        const goldMat = new THREE.MeshStandardMaterial({ color: 0xffd23f, emissive: 0xb45309, emissiveIntensity: 0.22, roughness: 0.2, metalness: 0.85 });
+        const innerMat = new THREE.MeshStandardMaterial({ color: 0xfef08a, roughness: 0.28, metalness: 0.75 });
+        const rim = new THREE.Mesh(new THREE.CylinderGeometry(0.36, 0.36, 0.1, 18), goldMat);
+        rim.rotation.x = Math.PI / 2;
+        g.add(rim);
+        const core = new THREE.Mesh(new THREE.CylinderGeometry(0.23, 0.23, 0.13, 12), innerMat);
+        core.rotation.x = Math.PI / 2;
+        g.add(core);
+        return g;
+      }
+
+      function buildPowerupMesh(kind) {
+        const g = new THREE.Group();
+        const auraColor = kind === 'magnet' ? 0xef4444 : kind === 'multiplier' ? 0xffd23f : kind === 'jetpack' ? 0xff5a36 : 0x22c55e;
+        const auraMat = new THREE.MeshStandardMaterial({ color: auraColor, emissive: auraColor, emissiveIntensity: 0.55, roughness: 0.25, metalness: 0.4 });
+        g.add(new THREE.Mesh(new THREE.TorusGeometry(0.54, 0.055, 8, 22), auraMat));
+        if (kind === 'magnet') {
+          const redMat = new THREE.MeshStandardMaterial({ color: 0xef4444, roughness: 0.3, metalness: 0.4 });
+          const tipMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.2, metalness: 0.8 });
+          const u = new THREE.Mesh(new THREE.TorusGeometry(0.24, 0.085, 10, 16, Math.PI), redMat);
+          u.rotation.z = Math.PI;
+          u.position.y = 0.04;
+          g.add(u);
+          for (const sx of [-0.24, 0.24]) {
+            const tip = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.18, 0.14), tipMat);
+            tip.position.set(sx, 0.14, 0);
+            g.add(tip);
+          }
+        } else if (kind === 'multiplier') {
+          const starMat = new THREE.MeshStandardMaterial({ color: 0xffd23f, emissive: 0xd97706, emissiveIntensity: 0.4, roughness: 0.2, metalness: 0.75 });
+          g.add(new THREE.Mesh(new THREE.OctahedronGeometry(0.32, 0), starMat));
+          const bar = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.14, 0.14), starMat);
+          bar.rotation.z = Math.PI / 4;
+          g.add(bar);
+        } else if (kind === 'jetpack') {
+          const bodyMat = new THREE.MeshStandardMaterial({ color: 0xff5a36, roughness: 0.25, metalness: 0.6 });
+          const tipMat = new THREE.MeshStandardMaterial({ color: 0xffd23f, roughness: 0.3 });
+          for (const sx of [-0.14, 0.14]) {
+            const cyl = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.09, 0.45, 10), bodyMat);
+            cyl.position.x = sx;
+            g.add(cyl);
+            const cap = new THREE.Mesh(new THREE.ConeGeometry(0.095, 0.14, 10), tipMat);
+            cap.position.set(sx, 0.28, 0);
+            g.add(cap);
+          }
+        } else {
+          const bootMat = new THREE.MeshStandardMaterial({ color: 0x22c55e, roughness: 0.35, metalness: 0.2 });
+          const soleMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.4 });
+          const boot = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.26, 0.5), bootMat);
+          boot.position.y = 0.06;
+          g.add(boot);
+          const sole = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.12, 0.54), soleMat);
+          sole.position.y = -0.11;
+          g.add(sole);
+        }
+        return g;
+      }
+
+      function buildGaliBuildingSection(length, textures, seed) {
+        const g = new THREE.Group();
+        const facadeTextures = [textures.facadeWarm, textures.facadeMint, textures.facadeSky];
+        const awningMat = new THREE.MeshStandardMaterial({ map: textures.awningStripe, color: 0xffffff, roughness: 0.78, metalness: 0.02 });
+        const sidewalkMat = new THREE.MeshStandardMaterial({ color: 0xe7c6a5, roughness: 0.88 });
+        const roofMat = new THREE.MeshStandardMaterial({ color: 0xd97757, roughness: 0.85 });
+        const tankMat = new THREE.MeshStandardMaterial({ color: 0x38bdf8, roughness: 0.35, metalness: 0.2 });
+        const poleMat = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.5, metalness: 0.45 });
+        const trunkMat = new THREE.MeshStandardMaterial({ color: 0x78350f, roughness: 0.9 });
+        const leafMat = new THREE.MeshStandardMaterial({ color: 0x16a34a, roughness: 0.75 });
+        const bulbMat = new THREE.MeshStandardMaterial({ color: 0xfef08a, emissive: 0xfde047, emissiveIntensity: 0.7 });
+        const blockCount = 3;
+        const blockLen = length / blockCount;
+
+        for (const side of [-1, 1]) {
+          const sidewalk = new THREE.Mesh(new THREE.BoxGeometry(6.2, 0.22, length + 0.2), sidewalkMat);
+          sidewalk.position.set(side * 7.8, 0.11, -length * 0.5);
+          sidewalk.receiveShadow = true;
+          g.add(sidewalk);
+
+          for (let i = 0; i < blockCount; i++) {
+            const idx = (seed + i + (side > 0 ? 1 : 0)) % 3;
+            const height = 9.6 + ((seed + i * 2 + (side > 0 ? 1 : 0)) % 3) * 2.0;
+            const depth = 6.8;
+            const bX = side * (5.75 + depth * 0.5);
+            const bZ = -i * blockLen - blockLen * 0.5;
+            const bMat = new THREE.MeshStandardMaterial({ map: facadeTextures[idx], color: 0xffffff, roughness: 0.82, metalness: 0.04 });
+            const building = new THREE.Mesh(new THREE.BoxGeometry(depth, height, blockLen - 0.25), bMat);
+            building.position.set(bX, height * 0.5 + 0.2, bZ);
+            building.receiveShadow = true;
+            g.add(building);
+            const parapet = new THREE.Mesh(new THREE.BoxGeometry(depth + 0.3, 0.4, blockLen - 0.12), roofMat);
+            parapet.position.set(bX, height + 0.35, bZ);
+            g.add(parapet);
+            if ((seed + i) % 2 === 0) {
+              const tank = new THREE.Mesh(new THREE.CylinderGeometry(0.65, 0.65, 1.15, 12), tankMat);
+              tank.position.set(bX - side * 1.1, height + 1.05, bZ);
+              g.add(tank);
+            }
+            const awning = new THREE.Mesh(new THREE.BoxGeometry(1.65, 0.16, blockLen * 0.62), awningMat);
+            awning.position.set(side * 5.05, 3.05, bZ);
+            awning.rotation.z = side * 0.26;
+            awning.castShadow = true;
+            g.add(awning);
+            if (i % 2 === 0) {
+              const lampX = side * 4.85;
+              const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.09, 4.6, 8), poleMat);
+              pole.position.set(lampX, 2.4, bZ);
+              g.add(pole);
+              const arm = new THREE.Mesh(new THREE.BoxGeometry(0.75, 0.08, 0.08), poleMat);
+              arm.position.set(lampX - side * 0.35, 4.65, bZ);
+              g.add(arm);
+              const lantern = new THREE.Mesh(new THREE.SphereGeometry(0.18, 10, 10), bulbMat);
+              lantern.position.set(lampX - side * 0.65, 4.48, bZ);
+              g.add(lantern);
+            } else {
+              const treeX = side * 5.1;
+              const pot = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.22, 0.42, 10), roofMat);
+              pot.position.set(treeX, 0.42, bZ);
+              g.add(pot);
+              const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.11, 1.1, 8), trunkMat);
+              trunk.position.set(treeX, 1.1, bZ);
+              g.add(trunk);
+              const canopy = new THREE.Mesh(new THREE.DodecahedronGeometry(0.68, 0), leafMat);
+              canopy.position.set(treeX, 1.95, bZ);
+              canopy.castShadow = true;
+              g.add(canopy);
+            }
+          }
+
+          if (side === 1) {
+            const ropeZ = -length * 0.45;
+            const rope = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, 11.8, 6), poleMat);
+            rope.rotation.z = Math.PI / 2;
+            rope.position.set(0, 10.6, ropeZ);
+            g.add(rope);
+            const flagColors = [0xff5a36, 0xffd23f, 0x16a34a, 0x5be0ff, 0xe11d48];
+            for (let f = -4; f <= 4; f++) {
+              const fMat = new THREE.MeshStandardMaterial({ color: flagColors[Math.abs(f) % flagColors.length], roughness: 0.65 });
+              const flag = new THREE.Mesh(new THREE.ConeGeometry(0.24, 0.48, 3), fMat);
+              flag.rotation.x = Math.PI;
+              flag.position.set(f * 1.15, 10.33 - (1 - (f * f) / 20) * 0.3, ropeZ);
+              g.add(flag);
+            }
+          }
+        }
+        return g;
+      }
+
+      // =========================================================================
+      // 4. THREE.JS GAME ENGINE
+      // =========================================================================
+      const _mat4 = new THREE.Matrix4();
+      const _vec3 = new THREE.Vector3();
+      const _scaleVec = new THREE.Vector3();
+      const _quat = new THREE.Quaternion();
+      const _color = new THREE.Color();
+      const SECTION_LENGTH = 36;
+      const SECTION_COUNT = 5;
+      const PARTICLE_POOL_SIZE = 120;
+
+      class GaliEngine {
+        constructor(container, initialChar, totalCoins, keys, boards, callbacks) {
+          this.container = container;
+          this.selectedCharId = initialChar;
+          this.totalCoinsBank = totalCoins;
+          this.keysBank = keys;
+          this.boardsBank = boards;
+          this.callbacks = callbacks;
+
+          this.frameId = 0;
+          this.disposed = false;
+          this.lastTime = performance.now();
+          this.screenState = 'title';
+          this.sections = [];
+          this.obstacles = [];
+          this.obstacleMeshes = new Map();
+          this.coins = [];
+          this.coinMeshes = new Map();
+          this.powerups = [];
+          this.powerupMeshes = new Map();
+          this.nextGenZ = -42;
+          this.chunkCounter = 0;
+          this.genIds = { nextId: 1 };
+          this.particles = [];
+          this.particleCursor = 0;
+
+          this.lane = 0;
+          this.playerX = 0;
+          this.playerY = 0;
+          this.playerZ = 0;
+          this.vy = 0;
+          this.grounded = true;
+          this.coyoteTimer = 0;
+          this.jumpBufferTimer = 0;
+          this.slideBufferTimer = 0;
+          this.slideTimer = 0;
+          this.recentlySwitchedTimer = 0;
+          this.squashX = 1;
+          this.squashY = 1;
+          this.stridePhase = 0;
+
+          this.runElapsed = 0;
+          this.speed = 15.5;
+          this.distance = 0;
+          this.score = 0;
+          this.runCoins = 0;
+          this.revivesUsed = 0;
+          this.invulnTimer = 0;
+          this.hitstopTimer = 0;
+          this.crashBeatTimer = 0;
+          this.pendingCrashCause = '';
+          this.cameraTrauma = 0;
+          this.nextMilestone = 250;
+          this.bannerIdCounter = 1;
+          this.hudEmitTimer = 0;
+          this.jetpackEmitTimer = 0;
+          this.boardEmitTimer = 0;
+          this.boardTimer = 0;
+          this.boardCooldown = 0;
+          this.runMissionStats = { ...ZERO_RUN_MISSION_STATS };
+          this.activePowerups = { magnet: 0, multiplier: 0, jetpack: 0, sneakers: 0 };
+
+          this.camPos = new THREE.Vector3(0, 4.3, 7.6);
+          this.camLook = new THREE.Vector3(0, 1.5, -10);
+          this.touchStartX = 0;
+          this.touchStartY = 0;
+          this.touchActive = false;
+          this.pointerMoved = false;
+          this.lastTapTime = 0;
+          this.lastTapX = 0;
+          this.lastTapY = 0;
+
+          this.isSoftwareGl = (() => {
+            const probe = document.createElement('canvas').getContext('webgl2');
+            if (!probe) return true;
+            const ext = probe.getExtension('WEBGL_debug_renderer_info');
+            const param = ext ? ext.UNMASKED_RENDERER_WEBGL : probe.RENDERER;
+            const gpu = String(probe.getParameter(param));
+            probe.getExtension('WEBGL_lose_context')?.loseContext();
+            return /SwiftShader|llvmpipe|softpipe|Software|Basic Render/i.test(gpu);
+          })();
+
+          this.renderer = new THREE.WebGLRenderer({ antialias: !this.isSoftwareGl, powerPreference: 'high-performance' });
+          this.renderer.outputColorSpace = THREE.SRGBColorSpace;
+          this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
+          this.renderer.toneMappingExposure = 1.1;
+          this.renderer.setPixelRatio(this.isSoftwareGl ? 1 : Math.min(window.devicePixelRatio || 1, 2));
+          this.renderer.shadowMap.enabled = !this.isSoftwareGl;
+          this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+
+          const width = container.clientWidth || window.innerWidth;
+          const height = container.clientHeight || window.innerHeight;
+          this.renderer.setSize(width, height);
+          this.renderer.domElement.style.width = '100%';
+          this.renderer.domElement.style.height = '100%';
+          this.renderer.domElement.style.display = 'block';
+          container.appendChild(this.renderer.domElement);
+
+          this.scene = new THREE.Scene();
+          this.scene.background = new THREE.Color('#7ad0ff');
+          this.scene.fog = new THREE.Fog('#7ad0ff', 58, 132);
+          const pmrem = new THREE.PMREMGenerator(this.renderer);
+          this.scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+          pmrem.dispose();
+
+          this.camera = new THREE.PerspectiveCamera(58, width / height, 0.2, 200);
+          this.camera.position.copy(this.camPos);
+          this.camera.lookAt(this.camLook);
+
+          this.scene.add(new THREE.HemisphereLight(0xa5e4ff, 0xd89f74, 0.85));
+          this.sunLight = new THREE.DirectionalLight(0xfff1d6, 1.85);
+          this.sunLight.position.set(18, 28, 14);
+          this.sunLight.castShadow = !this.isSoftwareGl;
+          this.sunLight.shadow.mapSize.set(1024, 1024);
+          this.sunLight.shadow.camera.near = 2;
+          this.sunLight.shadow.camera.far = 90;
+          this.sunLight.shadow.camera.left = -22;
+          this.sunLight.shadow.camera.right = 22;
+          this.sunLight.shadow.camera.top = 24;
+          this.sunLight.shadow.camera.bottom = -24;
+          this.sunLight.shadow.bias = -0.0005;
+          this.sunLight.shadow.normalBias = 0.02;
+          this.scene.add(this.sunLight);
+          this.scene.add(this.sunLight.target);
+          const rim = new THREE.DirectionalLight(0xffffff, 0.45);
+          rim.position.set(-12, 10, -24);
+          this.scene.add(rim);
+
+          this.textures = createGaliTextures(this.renderer);
+          this.roadMeshTemplateGeo = new THREE.PlaneGeometry(10.6, SECTION_LENGTH);
+          this.roadMeshTemplateGeo.rotateX(-Math.PI / 2);
+          this.roadMaterial = new THREE.MeshStandardMaterial({
+            map: this.textures.roadAlbedo,
+            bumpMap: this.textures.roadBump,
+            bumpScale: 0.04,
+            color: 0xffffff,
+            roughness: 0.85,
+            metalness: 0.04,
+          });
+
+          for (let i = 0; i < SECTION_COUNT; i++) {
+            const zStart = 12 - i * SECTION_LENGTH;
+            const group = new THREE.Group();
+            const road = new THREE.Mesh(this.roadMeshTemplateGeo, this.roadMaterial);
+            road.position.set(0, 0, -SECTION_LENGTH * 0.5);
+            road.receiveShadow = true;
+            group.add(road);
+            group.add(buildGaliBuildingSection(SECTION_LENGTH, this.textures, i + 1));
+            group.position.z = zStart;
+            this.scene.add(group);
+            this.sections.push({ group, zStart });
+          }
+
+          this.rebuildRunnerMesh();
+
+          const pGeo = new THREE.BoxGeometry(0.16, 0.16, 0.16);
+          const pMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.35, metalness: 0.1 });
+          this.particleMesh = new THREE.InstancedMesh(pGeo, pMat, PARTICLE_POOL_SIZE);
+          this.particleMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+          this.particleMesh.frustumCulled = false;
+          for (let i = 0; i < PARTICLE_POOL_SIZE; i++) {
+            this.particles.push({ active: false, x: 0, y: -50, z: 0, vx: 0, vy: 0, vz: 0, life: 0, maxLife: 1, size: 1, colorHex: 0xffd23f });
+            _mat4.makeScale(0, 0, 0);
+            this.particleMesh.setMatrixAt(i, _mat4);
+            _color.setHex(0xffffff);
+            this.particleMesh.setColorAt(i, _color);
+          }
+          this.scene.add(this.particleMesh);
+          this.spawnStarterRunwayCoins();
+          if (!this.isSoftwareGl) this.renderer.compile(this.scene, this.camera);
+
+          this.handleKeyDown = (e) => {
+            if (this.screenState !== 'playing' || e.repeat) return;
+            if (e.code === 'ArrowLeft' || e.code === 'KeyA') { e.preventDefault(); this.moveLeft(); }
+            else if (e.code === 'ArrowRight' || e.code === 'KeyD') { e.preventDefault(); this.moveRight(); }
+            else if (e.code === 'ArrowUp' || e.code === 'KeyW' || e.code === 'Space') { e.preventDefault(); this.triggerJump(); }
+            else if (e.code === 'ArrowDown' || e.code === 'KeyS') { e.preventDefault(); this.triggerSlide(); }
+            else if (e.code === 'KeyB' || e.code === 'ShiftLeft' || e.code === 'ShiftRight') { e.preventDefault(); this.triggerHoverboard(); }
+          };
+          this.handlePointerDown = (e) => {
+            if (this.screenState !== 'playing') return;
+            soundEngine.unlock();
+            this.touchStartX = e.clientX;
+            this.touchStartY = e.clientY;
+            this.touchActive = true;
+            this.pointerMoved = false;
+          };
+          this.handlePointerMove = (e) => {
+            if (!this.touchActive || this.screenState !== 'playing') return;
+            const dx = e.clientX - this.touchStartX;
+            const dy = e.clientY - this.touchStartY;
+            if (Math.hypot(dx, dy) >= 16) this.pointerMoved = true;
+            if (Math.abs(dx) < 26 && Math.abs(dy) < 26) return;
+            this.touchActive = false;
+            this.pointerMoved = true;
+            if (Math.abs(dx) > Math.abs(dy)) {
+              if (dx < 0) this.moveLeft(); else this.moveRight();
+            } else {
+              if (dy < 0) this.triggerJump(); else this.triggerSlide();
+            }
+          };
+          this.handlePointerUp = (e) => {
+            const wasTap = this.touchActive && !this.pointerMoved;
+            this.touchActive = false;
+            if (!wasTap || this.screenState !== 'playing') return;
+            const now = performance.now();
+            const dist = Math.hypot(e.clientX - this.lastTapX, e.clientY - this.lastTapY);
+            if (now - this.lastTapTime <= 450 && dist < 90) {
+              this.lastTapTime = 0;
+              this.triggerHoverboard();
+            } else {
+              this.lastTapTime = now;
+              this.lastTapX = e.clientX;
+              this.lastTapY = e.clientY;
+            }
+          };
+          this.handleDblClick = () => {
+            if (this.screenState === 'playing' && this.boardTimer <= 0) this.triggerHoverboard();
+          };
+          this.handleWindowBlur = () => { this.touchActive = false; };
+          this.handleVisibilityChange = () => { if (document.hidden) this.touchActive = false; };
+          this.tick = () => {
+            if (this.disposed) return;
+            const now = performance.now();
+            const rawDt = (now - this.lastTime) / 1000;
+            this.lastTime = now;
+            const dt = Math.min(Math.max(rawDt, 0.001), 0.05);
+            if (this.screenState === 'title') this.updateTitleCameraAndIdle(dt, now * 0.001);
+            else if (this.screenState === 'playing') this.updatePlaying(dt, now * 0.001);
+            else if (this.screenState === 'gameover') this.updateParticles(dt);
+            this.renderer.render(this.scene, this.camera);
+            this.scheduleNextFrame();
+          };
+
+          window.addEventListener('keydown', this.handleKeyDown);
+          window.addEventListener('blur', this.handleWindowBlur);
+          document.addEventListener('visibilitychange', this.handleVisibilityChange);
+          const canvas = this.renderer.domElement;
+          canvas.addEventListener('pointerdown', this.handlePointerDown);
+          canvas.addEventListener('pointermove', this.handlePointerMove);
+          canvas.addEventListener('pointerup', this.handlePointerUp);
+          canvas.addEventListener('pointercancel', this.handlePointerUp);
+          canvas.addEventListener('dblclick', this.handleDblClick);
+          this.resizeObserver = new ResizeObserver(() => this.handleResize());
+          this.resizeObserver.observe(this.container);
+          this.scheduleNextFrame();
+        }
+
+        disposeObject3D(root) {
+          root.traverse((obj) => {
+            if (obj instanceof THREE.Mesh) {
+              obj.geometry?.dispose();
+              const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
+              for (const m of mats) if (m && typeof m.dispose === 'function') m.dispose();
+            }
+          });
+        }
+        clearParticles() {
+          let any = false;
+          for (let i = 0; i < PARTICLE_POOL_SIZE; i++) {
+            if (this.particles[i].active) {
+              this.particles[i].active = false;
+              _mat4.makeScale(0, 0, 0);
+              this.particleMesh.setMatrixAt(i, _mat4);
+              any = true;
+            }
+          }
+          if (any && this.particleMesh) this.particleMesh.instanceMatrix.needsUpdate = true;
+        }
+        rebuildRunnerMesh() {
+          if (this.runnerRig) {
+            this.scene.remove(this.runnerRig.root);
+            this.disposeObject3D(this.runnerRig.root);
+          }
+          const cfg = CHARACTERS.find((c) => c.id === this.selectedCharId) ?? CHARACTERS[0];
+          this.runnerRig = buildRunnerRig(cfg, this.textures);
+          this.runnerRig.root.position.set(this.playerX, this.playerY, this.playerZ);
+          this.scene.add(this.runnerRig.root);
+        }
+        setCharacter(charId) {
+          if (this.selectedCharId === charId) return;
+          this.selectedCharId = charId;
+          this.rebuildRunnerMesh();
+        }
+        syncBank(totalCoins, keys, boards) {
+          this.totalCoinsBank = totalCoins;
+          this.keysBank = keys;
+          this.boardsBank = boards;
+          this.emitHud();
+        }
+        setScreenState(state) {
+          const prev = this.screenState;
+          this.screenState = state;
+          if (state === 'title') this.resetWorldForTitle();
+          else if (state === 'playing' && prev !== 'playing') this.lastTime = performance.now();
+        }
+        startNewRun() {
+          soundEngine.unlock();
+          this.clearDynamicEntities();
+          this.clearParticles();
+          this.lane = 0;
+          this.playerX = 0;
+          this.playerY = 0;
+          this.playerZ = 0;
+          this.vy = 0;
+          this.grounded = true;
+          this.coyoteTimer = 0;
+          this.jumpBufferTimer = 0;
+          this.slideBufferTimer = 0;
+          this.slideTimer = 0;
+          this.recentlySwitchedTimer = 0;
+          this.squashX = 1;
+          this.squashY = 1;
+          this.stridePhase = 0;
+          this.runElapsed = 0;
+          this.speed = computeRunSpeed(0);
+          this.distance = 0;
+          this.score = 0;
+          this.runCoins = 0;
+          this.revivesUsed = 0;
+          this.invulnTimer = 0;
+          this.hitstopTimer = 0;
+          this.crashBeatTimer = 0;
+          this.pendingCrashCause = '';
+          this.cameraTrauma = 0;
+          this.nextMilestone = 250;
+          this.boardTimer = 0;
+          this.boardCooldown = 0;
+          this.boardEmitTimer = 0;
+          this.lastTapTime = 0;
+          this.runMissionStats = { ...ZERO_RUN_MISSION_STATS };
+          this.activePowerups = { magnet: 0, multiplier: 0, jetpack: 0, sneakers: 0 };
+          for (let i = 0; i < this.sections.length; i++) {
+            this.sections[i].zStart = 12 - i * SECTION_LENGTH;
+            this.sections[i].group.position.z = this.sections[i].zStart;
+          }
+          this.runnerRig.root.visible = true;
+          this.runnerRig.root.position.set(0, 0, 0);
+          this.runnerRig.root.rotation.set(0, 0, 0);
+          this.runnerRig.bodyPivot.position.set(0, 0, 0);
+          this.runnerRig.bodyPivot.rotation.set(0, 0, 0);
+          this.runnerRig.bodyPivot.scale.set(1, 1, 1);
+          this.runnerRig.jetpackMesh.visible = false;
+          this.runnerRig.boardMesh.visible = false;
+          this.runnerRig.shadow.position.y = 0.02;
+          this.runnerRig.shadow.scale.set(1, 1, 1);
+          this.camPos.set(0, 4.3, 7.6);
+          this.camLook.set(0, 1.5, -12);
+          this.camera.position.copy(this.camPos);
+          this.camera.lookAt(this.camLook);
+          this.nextGenZ = -42;
+          this.chunkCounter = 0;
+          this.spawnStarterRunwayCoins();
+          this.ensureAheadTrack();
+          this.lastTime = performance.now();
+          this.screenState = 'playing';
+          this.emitHud();
+          this.pushBanner('Chalo! Dash Ahead!', 'boost');
+        }
+        reviveWithKey(keysCost) {
+          if (this.keysBank < keysCost) return;
+          this.keysBank -= keysCost;
+          this.revivesUsed += 1;
+          this.performSafeRevive('Key Save! Keep Dashing!');
+        }
+        reviveFromAd() {
+          this.performSafeRevive('Ad Save! Keep Dashing!');
+        }
+        performSafeRevive(bannerText) {
+          this.crashBeatTimer = 0;
+          this.hitstopTimer = 0;
+          this.cameraTrauma = 0;
+          this.pendingCrashCause = '';
+          this.invulnTimer = 2.6;
+          this.vy = 0;
+          this.playerY = 0;
+          this.grounded = true;
+          this.slideTimer = 0;
+          this.boardTimer = 0;
+          this.squashX = 1;
+          this.squashY = 1;
+          this.runnerRig.root.visible = true;
+          this.runnerRig.bodyPivot.position.set(0, 0, 0);
+          this.runnerRig.bodyPivot.rotation.set(0, 0, 0);
+          this.runnerRig.bodyPivot.scale.set(1, 1, 1);
+          this.runnerRig.boardMesh.visible = false;
+          for (const obs of [...this.obstacles]) {
+            if (obs.z < this.playerZ + 12 && obs.z > this.playerZ - 34) this.removeObstacleById(obs.id);
+          }
+          this.spawnBurst(this.playerX, 1.2, this.playerZ, 0x5be0ff, 20);
+          soundEngine.playRevive();
+          this.lastTime = performance.now();
+          this.screenState = 'playing';
+          this.pushBanner(bannerText, 'key');
+          this.emitHud();
+        }
+        resetWorldForTitle() {
+          this.clearDynamicEntities();
+          this.clearParticles();
+          this.lane = 0;
+          this.playerX = 0;
+          this.playerY = 0;
+          this.playerZ = 0;
+          this.vy = 0;
+          this.grounded = true;
+          this.slideTimer = 0;
+          this.crashBeatTimer = 0;
+          this.hitstopTimer = 0;
+          this.invulnTimer = 0;
+          this.cameraTrauma = 0;
+          this.squashX = 1;
+          this.squashY = 1;
+          this.boardTimer = 0;
+          this.boardCooldown = 0;
+          this.lastTapTime = 0;
+          this.activePowerups = { magnet: 0, multiplier: 0, jetpack: 0, sneakers: 0 };
+          this.runnerRig.root.visible = true;
+          this.runnerRig.root.position.set(0, 0, 0);
+          this.runnerRig.root.rotation.set(0, 0, 0);
+          this.runnerRig.bodyPivot.position.set(0, 0, 0);
+          this.runnerRig.bodyPivot.rotation.set(0, 0, 0);
+          this.runnerRig.bodyPivot.scale.set(1, 1, 1);
+          this.runnerRig.jetpackMesh.visible = false;
+          this.runnerRig.boardMesh.visible = false;
+          this.runnerRig.shadow.position.y = 0.02;
+          this.runnerRig.shadow.scale.set(1, 1, 1);
+          for (let i = 0; i < this.sections.length; i++) {
+            this.sections[i].zStart = 12 - i * SECTION_LENGTH;
+            this.sections[i].group.position.z = this.sections[i].zStart;
+          }
+          this.nextGenZ = -42;
+          this.spawnStarterRunwayCoins();
+        }
+        spawnStarterRunwayCoins() {
+          for (let i = 0; i < 6; i++) {
+            const coin = { id: this.genIds.nextId++, lane: 0, x: 0, y: 0.85, z: -10 - i * 3.2, collected: false };
+            this.coins.push(coin);
+            const mesh = buildCoinMesh(false);
+            mesh.position.set(coin.x, coin.y, coin.z);
+            this.scene.add(mesh);
+            this.coinMeshes.set(coin.id, mesh);
+          }
+        }
+        clearDynamicEntities() {
+          for (const m of this.obstacleMeshes.values()) { this.scene.remove(m); this.disposeObject3D(m); }
+          for (const m of this.coinMeshes.values()) { this.scene.remove(m); this.disposeObject3D(m); }
+          for (const m of this.powerupMeshes.values()) { this.scene.remove(m); this.disposeObject3D(m); }
+          this.obstacleMeshes.clear();
+          this.coinMeshes.clear();
+          this.powerupMeshes.clear();
+          this.obstacles = [];
+          this.coins = [];
+          this.powerups = [];
+        }
+        removeObstacleById(id) {
+          const mesh = this.obstacleMeshes.get(id);
+          if (mesh) { this.scene.remove(mesh); this.disposeObject3D(mesh); this.obstacleMeshes.delete(id); }
+          this.obstacles = this.obstacles.filter((o) => o.id !== id);
+        }
+        ensureAheadTrack() {
+          while (this.nextGenZ > this.playerZ - 145) {
+            const chunk = generateTrackChunk(this.nextGenZ, Math.min(1, this.runElapsed / 90), this.genIds);
+            this.nextGenZ = chunk.nextStartZ;
+            this.chunkCounter++;
+            for (const obs of chunk.obstacles) {
+              this.obstacles.push(obs);
+              const mesh = buildObstacleMesh(obs.kind, this.textures);
+              mesh.position.set(laneToX(obs.lane), 0, obs.z);
+              this.scene.add(mesh);
+              this.obstacleMeshes.set(obs.id, mesh);
+            }
+            for (const coin of chunk.coins) {
+              this.coins.push(coin);
+              const mesh = buildCoinMesh(Boolean(coin.isKey));
+              mesh.position.set(coin.x, coin.y, coin.z);
+              this.scene.add(mesh);
+              this.coinMeshes.set(coin.id, mesh);
+            }
+            for (const p of chunk.powerups) {
+              this.powerups.push(p);
+              const mesh = buildPowerupMesh(p.kind);
+              mesh.position.set(laneToX(p.lane), p.y, p.z);
+              this.scene.add(mesh);
+              this.powerupMeshes.set(p.id, mesh);
+            }
+          }
+        }
+        moveLeft() {
+          if (this.screenState !== 'playing' || this.crashBeatTimer > 0) return;
+          if (this.lane > -1) { this.lane -= 1; this.recentlySwitchedTimer = 0.45; soundEngine.playDodge(); }
+        }
+        moveRight() {
+          if (this.screenState !== 'playing' || this.crashBeatTimer > 0) return;
+          if (this.lane < 1) { this.lane += 1; this.recentlySwitchedTimer = 0.45; soundEngine.playDodge(); }
+        }
+        triggerJump() {
+          if (this.screenState !== 'playing' || this.crashBeatTimer > 0 || this.activePowerups.jetpack > 0) return;
+          this.jumpBufferTimer = 0.14;
+        }
+        triggerSlide() {
+          if (this.screenState !== 'playing' || this.crashBeatTimer > 0 || this.activePowerups.jetpack > 0) return;
+          if (!this.grounded && this.playerY > 0.15) {
+            this.vy = Math.min(this.vy, -24);
+            this.slideBufferTimer = 0.22;
+            soundEngine.playSlide();
+            return;
+          }
+          this.slideBufferTimer = 0.12;
+        }
+        triggerHoverboard() {
+          if (this.screenState !== 'playing' || this.crashBeatTimer > 0 || this.activePowerups.jetpack > 0) return;
+          const res = tryActivateHoverboard(this.boardTimer, this.boardCooldown, this.boardsBank);
+          if (!res.activated) {
+            if (res.reason && (this.boardCooldown > 0 || this.boardsBank <= 0)) {
+              this.pushBanner(res.reason, this.boardsBank <= 0 ? 'warn' : 'key');
+            }
+            return;
+          }
+          this.boardsBank = Math.max(0, this.boardsBank - 1);
+          this.callbacks.onBoardConsumed();
+          this.runMissionStats.boardsUsed += 1;
+          this.boardTimer = res.boardRemaining;
+          this.boardCooldown = res.boardCooldown;
+          this.runnerRig.boardMesh.visible = true;
+          this.squashX = 1.18;
+          this.squashY = 0.82;
+          soundEngine.playBoardOpen();
+          this.spawnBurst(this.playerX, this.playerY + 0.3, this.playerZ, 0x5be0ff, 18);
+          this.pushBanner(`Hoverboard Open! (${this.boardsBank} left)`, 'key');
+          this.emitHud();
+        }
+        handleResize() {
+          if (this.disposed) return;
+          const w = this.container.clientWidth || window.innerWidth;
+          const h = this.container.clientHeight || window.innerHeight;
+          if (w <= 0 || h <= 0) return;
+          this.camera.aspect = w / h;
+          this.camera.updateProjectionMatrix();
+          this.renderer.setSize(w, h);
+        }
+        pushBanner(text, tone) {
+          this.callbacks.onBanner({ id: this.bannerIdCounter++, text, tone });
+        }
+        buildRunStatsSnapshot() {
+          return { ...this.runMissionStats, runCoins: this.runCoins, distance: Math.floor(this.distance), score: Math.floor(this.score) };
+        }
+        emitHud() {
+          this.callbacks.onHudUpdate({
+            score: Math.floor(this.score),
+            distance: Math.floor(this.distance),
+            runCoins: this.runCoins,
+            totalCoins: this.totalCoinsBank,
+            keys: this.keysBank,
+            boards: this.boardsBank,
+            multiplier: computeEffectiveMultiplier(this.activePowerups),
+            speed: Math.round(this.speed),
+            activePowerups: { ...this.activePowerups },
+            boardRemaining: this.boardTimer,
+            boardCooldown: this.boardCooldown,
+            revivesUsed: this.revivesUsed,
+            runStats: this.buildRunStatsSnapshot(),
+          });
+        }
+        spawnBurst(x, y, z, colorHex, count) {
+          for (let i = 0; i < count; i++) {
+            const p = this.particles[this.particleCursor];
+            this.particleCursor = (this.particleCursor + 1) % PARTICLE_POOL_SIZE;
+            p.active = true;
+            p.x = x + (Math.random() - 0.5) * 0.4;
+            p.y = y + (Math.random() - 0.5) * 0.35;
+            p.z = z + (Math.random() - 0.5) * 0.4;
+            p.vx = (Math.random() - 0.5) * 6.5;
+            p.vy = 2.0 + Math.random() * 5.2;
+            p.vz = (Math.random() - 0.5) * 5.0 - 2.0;
+            p.maxLife = 0.35 + Math.random() * 0.3;
+            p.life = p.maxLife;
+            p.size = 0.65 + Math.random() * 0.85;
+            p.colorHex = colorHex;
+          }
+        }
+        updateParticles(dt) {
+          let any = false;
+          for (let i = 0; i < PARTICLE_POOL_SIZE; i++) {
+            const p = this.particles[i];
+            if (!p.active) continue;
+            any = true;
+            p.life -= dt;
+            if (p.life <= 0) {
+              p.active = false;
+              _mat4.makeScale(0, 0, 0);
+              this.particleMesh.setMatrixAt(i, _mat4);
+              continue;
+            }
+            p.vy -= 18 * dt;
+            p.x += p.vx * dt;
+            p.y += p.vy * dt;
+            p.z += p.vz * dt;
+            const s = p.size * (p.life / p.maxLife);
+            _vec3.set(p.x, Math.max(0.05, p.y), p.z);
+            _scaleVec.set(s, s, s);
+            _quat.identity();
+            _mat4.compose(_vec3, _quat, _scaleVec);
+            this.particleMesh.setMatrixAt(i, _mat4);
+            _color.setHex(p.colorHex);
+            this.particleMesh.setColorAt(i, _color);
+          }
+          if (any) {
+            this.particleMesh.instanceMatrix.needsUpdate = true;
+            if (this.particleMesh.instanceColor) this.particleMesh.instanceColor.needsUpdate = true;
+          }
+        }
+        scheduleNextFrame() {
+          if (this.disposed) return;
+          if (this.isSoftwareGl) this.afterDraw(this.tick);
+          else this.frameId = requestAnimationFrame(this.tick);
+        }
+        afterDraw(cb) {
+          const gl = this.renderer.getContext();
+          const sync = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
+          gl.flush();
+          const poll = () => {
+            if (this.disposed) return;
+            const state = sync && gl.getSyncParameter(sync, gl.SYNC_STATUS);
+            if (state === gl.UNSIGNALED) this.frameId = window.setTimeout(poll, 5);
+            else {
+              if (sync) gl.deleteSync(sync);
+              this.frameId = window.setTimeout(cb, 80);
+            }
+          };
+          this.frameId = window.setTimeout(poll, 5);
+        }
+        updateTitleCameraAndIdle(dt, elapsedSec) {
+          const sway = Math.sin(elapsedSec * 0.7) * 0.65;
+          _vec3.set(sway, 2.25 + Math.sin(elapsedSec * 1.1) * 0.12, 4.9);
+          this.camera.position.lerp(_vec3, 1 - Math.exp(-3 * dt));
+          _vec3.set(0, 0.65, -7);
+          this.camera.lookAt(_vec3);
+          this.runnerRig.root.rotation.y = Math.PI * 0.86 + Math.sin(elapsedSec * 0.9) * 0.12;
+          this.runnerRig.bodyPivot.position.y = Math.sin(elapsedSec * 3.4) * 0.03;
+          this.runnerRig.leftArm.rotation.x = Math.sin(elapsedSec * 2.2) * 0.08;
+          this.runnerRig.rightArm.rotation.x = -Math.sin(elapsedSec * 2.2) * 0.08;
+          this.runnerRig.leftLeg.rotation.x = 0;
+          this.runnerRig.rightLeg.rotation.x = 0;
+          if (this.runnerRig.tail) this.runnerRig.tail.rotation.y = Math.sin(elapsedSec * 3.1) * 0.22;
+          for (const coin of this.coins) {
+            const m = this.coinMeshes.get(coin.id);
+            if (m) {
+              m.rotation.y += dt * 2.8;
+              m.position.y = coin.y + Math.sin(elapsedSec * 3.5 + coin.z) * 0.08;
+            }
+          }
+        }
+        updatePlaying(dt, elapsedSec) {
+          this.cameraTrauma = Math.max(0, this.cameraTrauma - dt * 1.8);
+          this.updateParticles(dt);
+
+          if (this.crashBeatTimer > 0) {
+            this.crashBeatTimer -= dt;
+            this.runnerRig.bodyPivot.rotation.x = THREE.MathUtils.damp(this.runnerRig.bodyPivot.rotation.x, -Math.PI * 0.45, 12, dt);
+            this.runnerRig.bodyPivot.position.y = THREE.MathUtils.damp(this.runnerRig.bodyPivot.position.y, 0.2, 10, dt);
+            this.updateCameraRig(dt);
+            if (this.crashBeatTimer <= 0) {
+              const finalHud = {
+                score: Math.floor(this.score),
+                distance: Math.floor(this.distance),
+                runCoins: this.runCoins,
+                totalCoins: this.totalCoinsBank,
+                keys: this.keysBank,
+                boards: this.boardsBank,
+                multiplier: computeEffectiveMultiplier(this.activePowerups),
+                speed: Math.round(this.speed),
+                activePowerups: { ...this.activePowerups },
+                boardRemaining: this.boardTimer,
+                boardCooldown: this.boardCooldown,
+                revivesUsed: this.revivesUsed,
+                runStats: this.buildRunStatsSnapshot(),
+              };
+              this.screenState = 'gameover';
+              this.callbacks.onCrash(this.pendingCrashCause, finalHud);
+            }
+            return;
+          }
+
+          if (this.hitstopTimer > 0) {
+            this.hitstopTimer -= dt;
+            this.updateCameraRig(dt);
+            return;
+          }
+
+          const subSteps = Math.max(1, Math.min(4, Math.ceil(dt / 0.017)));
+          const subDt = dt / subSteps;
+          let supportY = 0;
+          let lastVx = 0;
+          let totalDz = 0;
+
+          for (let step = 0; step < subSteps; step++) {
+            this.runElapsed += subDt;
+            const jetpackActive = this.activePowerups.jetpack > 0;
+            const baseSpeed = computeRunSpeed(this.runElapsed);
+            this.speed = jetpackActive ? Math.max(baseSpeed + 9, 28) : baseSpeed;
+
+            for (const key of ['magnet', 'multiplier', 'jetpack', 'sneakers']) {
+              if (this.activePowerups[key] > 0) this.activePowerups[key] = Math.max(0, this.activePowerups[key] - subDt);
+            }
+            if (this.boardTimer > 0) {
+              this.boardTimer = Math.max(0, this.boardTimer - subDt);
+              if (this.boardTimer === 0) this.boardCooldown = HOVERBOARD_COOLDOWN;
+            } else if (this.boardCooldown > 0) {
+              this.boardCooldown = Math.max(0, this.boardCooldown - subDt);
+            }
+            this.invulnTimer = Math.max(0, this.invulnTimer - subDt);
+            this.recentlySwitchedTimer = Math.max(0, this.recentlySwitchedTimer - subDt);
+
+            const dz = this.speed * subDt;
+            totalDz += dz;
+            this.playerZ -= dz;
+            this.distance += dz;
+            const mult = computeEffectiveMultiplier(this.activePowerups);
+            this.score += dz * 1.4 * mult;
+            if (this.distance >= this.nextMilestone) {
+              this.pushBanner(`${this.nextMilestone}m Shabaash!`, 'boost');
+              this.nextMilestone += 250;
+            }
+
+            const targetX = laneToX(this.lane);
+            const prevX = this.playerX;
+            this.playerX = THREE.MathUtils.damp(this.playerX, targetX, 16, subDt);
+            lastVx = (this.playerX - prevX) / subDt;
+
+            this.coyoteTimer = this.grounded ? 0.1 : Math.max(0, this.coyoteTimer - subDt);
+            this.jumpBufferTimer = Math.max(0, this.jumpBufferTimer - subDt);
+            this.slideBufferTimer = Math.max(0, this.slideBufferTimer - subDt);
+
+            if (jetpackActive) {
+              this.playerY = THREE.MathUtils.damp(this.playerY, 4.4, 7, subDt);
+              this.vy = 0;
+              this.grounded = false;
+              this.slideTimer = 0;
+              this.runnerRig.jetpackMesh.visible = true;
+              this.jetpackEmitTimer -= subDt;
+              if (this.jetpackEmitTimer <= 0) {
+                this.jetpackEmitTimer = 0.04;
+                this.spawnBurst(this.playerX, this.playerY + 0.6, this.playerZ + 0.4, 0xff5a36, 2);
+              }
+            } else {
+              this.runnerRig.jetpackMesh.visible = false;
+              if (this.jumpBufferTimer > 0 && (this.grounded || this.coyoteTimer > 0)) {
+                const superJump = this.activePowerups.sneakers > 0;
+                this.vy = superJump ? SUPER_JUMP_VELOCITY : JUMP_VELOCITY;
+                this.grounded = false;
+                this.coyoteTimer = 0;
+                this.jumpBufferTimer = 0;
+                this.slideTimer = 0;
+                this.squashX = 0.84;
+                this.squashY = 1.2;
+                this.runMissionStats.jumps += 1;
+                soundEngine.playJump(superJump);
+                this.spawnBurst(this.playerX, this.playerY + 0.1, this.playerZ, 0xfef3c7, 5);
+              }
+              if (this.slideBufferTimer > 0 && this.grounded) {
+                this.slideTimer = SLIDE_DURATION;
+                this.slideBufferTimer = 0;
+                this.squashX = 1.2;
+                this.squashY = 0.72;
+                this.runMissionStats.slides += 1;
+                soundEngine.playSlide();
+              }
+              if (this.slideTimer > 0) this.slideTimer = Math.max(0, this.slideTimer - subDt);
+              this.vy += GRAVITY * subDt;
+              this.playerY += this.vy * subDt;
+            }
+
+            supportY = 0;
+            const isSliding = this.slideTimer > 0;
+            if (!jetpackActive) {
+              for (const obs of this.obstacles) {
+                const res = evaluateObstacleInteraction(this.playerX, this.playerY, this.playerZ, isSliding, obs);
+                if (res.onTopY !== null && res.onTopY > supportY) supportY = res.onTopY;
+                if (res.nearMiss && !obs.nearMissAwarded && this.recentlySwitchedTimer > 0) {
+                  obs.nearMissAwarded = true;
+                  this.runMissionStats.nearMisses += 1;
+                  this.score += 25 * mult;
+                  soundEngine.playNearMiss();
+                  this.pushBanner(`Near Miss +${25 * mult}`, 'boost');
+                }
+                if (res.hit && this.invulnTimer <= 0) {
+                  if (this.boardTimer > 0) {
+                    this.boardTimer = 0;
+                    this.boardCooldown = HOVERBOARD_COOLDOWN;
+                    this.invulnTimer = 2.2;
+                    this.cameraTrauma = 0.45;
+                    this.runnerRig.boardMesh.visible = false;
+                    soundEngine.playBoardBreak();
+                    this.spawnBurst(this.playerX, this.playerY + 0.6, this.playerZ, 0x5be0ff, 22);
+                    this.pushBanner('Board Shield Saved You!', 'key');
+                    const clearIds = this.obstacles.filter((o) => o.z < this.playerZ + 8 && o.z > this.playerZ - 22).map((o) => o.id);
+                    for (const cid of clearIds) this.removeObstacleById(cid);
+                    this.emitHud();
+                    break;
+                  }
+                  this.pendingCrashCause = res.causeLabel;
+                  this.crashBeatTimer = 0.48;
+                  this.hitstopTimer = 0.05;
+                  this.cameraTrauma = 1.0;
+                  soundEngine.playCrash();
+                  this.spawnBurst(this.playerX, this.playerY + 1.0, this.playerZ, 0xff5a36, 22);
+                  this.runnerRig.root.position.set(this.playerX, this.playerY, this.playerZ);
+                  return;
+                }
+              }
+              if (this.playerY <= supportY) {
+                if (!this.grounded && this.vy < -5) {
+                  this.squashX = 1.22;
+                  this.squashY = 0.78;
+                  soundEngine.playLand();
+                  this.spawnBurst(this.playerX, supportY + 0.05, this.playerZ, 0xe2e8f0, 4);
+                }
+                this.playerY = supportY;
+                this.vy = 0;
+                this.grounded = true;
+              } else {
+                this.grounded = false;
+              }
+            }
+
+            const magnetOn = this.activePowerups.magnet > 0;
+            const playerCenterY = this.playerY + (isSliding ? 0.5 : 0.95);
+            for (const coin of this.coins) {
+              if (coin.collected) continue;
+              const mesh = this.coinMeshes.get(coin.id);
+              if (!mesh) continue;
+              mesh.rotation.y += subDt * 3.8;
+              if (magnetOn && !coin.isKey) {
+                const dx = this.playerX - coin.x;
+                const dy = playerCenterY - coin.y;
+                const dzCoin = this.playerZ - coin.z;
+                if (dx * dx + dy * dy + dzCoin * dzCoin < 144) {
+                  const pull = Math.min(1, subDt * 15);
+                  coin.x += dx * pull;
+                  coin.y += dy * pull;
+                  coin.z += dzCoin * pull;
+                  mesh.position.set(coin.x, coin.y, coin.z);
+                }
+              }
+              if (Math.abs(this.playerX - coin.x) < 0.95 && Math.abs(playerCenterY - coin.y) < 1.15 && Math.abs(this.playerZ - coin.z) < 1.15) {
+                coin.collected = true;
+                mesh.visible = false;
+                if (coin.isKey) {
+                  this.keysBank += 1;
+                  soundEngine.playKey();
+                  this.spawnBurst(coin.x, coin.y, coin.z, 0x5be0ff, 14);
+                  this.pushBanner('+1 Cyan Key!', 'key');
+                  this.callbacks.onKeyCollected();
+                } else {
+                  const gain = mult;
+                  this.runCoins += gain;
+                  this.totalCoinsBank += gain;
+                  this.score += 10 * gain;
+                  soundEngine.playCoin();
+                  this.spawnBurst(coin.x, coin.y, coin.z, 0xffd23f, 6);
+                  this.callbacks.onCoinCollected(gain);
+                }
+                this.emitHud();
+              }
+            }
+
+            for (const p of this.powerups) {
+              if (p.collected) continue;
+              const mesh = this.powerupMeshes.get(p.id);
+              if (!mesh) continue;
+              mesh.rotation.y += subDt * 2.4;
+              mesh.position.y = p.y + Math.sin(elapsedSec * 4 + p.z) * 0.14;
+              const px = laneToX(p.lane);
+              if (Math.abs(this.playerX - px) < 1.0 && Math.abs(playerCenterY - p.y) < 1.25 && Math.abs(this.playerZ - p.z) < 1.25) {
+                p.collected = true;
+                mesh.visible = false;
+                this.runMissionStats.powerups += 1;
+                this.activePowerups[p.kind] = POWERUP_DURATIONS[p.kind];
+                soundEngine.playPowerup();
+                this.spawnBurst(px, p.y, p.z, 0xff5a36, 16);
+                const label = p.kind === 'magnet' ? 'Coin Magnet Active!' : p.kind === 'multiplier' ? '2x Score & Coins!' : p.kind === 'jetpack' ? 'Chai Jetpack Boost!' : 'Super Sneakers!';
+                this.pushBanner(label, 'boost');
+                this.emitHud();
+              }
+            }
+          }
+
+          const jetpackActive = this.activePowerups.jetpack > 0;
+          const boardActive = this.boardTimer > 0 && !jetpackActive;
+          const isSliding = this.slideTimer > 0;
+          this.runnerRig.boardMesh.visible = boardActive;
+          if (boardActive) {
+            this.boardEmitTimer -= dt;
+            if (this.boardEmitTimer <= 0) {
+              this.boardEmitTimer = 0.06;
+              this.spawnBurst(this.playerX, this.playerY + 0.14, this.playerZ + 0.55, 0x5be0ff, 1);
+            }
+          }
+
+          this.squashX = THREE.MathUtils.damp(this.squashX, 1, 14, dt);
+          this.squashY = THREE.MathUtils.damp(this.squashY, 1, 14, dt);
+          const boardLift = boardActive ? 0.14 + (this.grounded ? Math.sin(elapsedSec * 9) * 0.03 : 0) : 0;
+          this.runnerRig.root.position.set(this.playerX, this.playerY + boardLift, this.playerZ);
+          this.runnerRig.root.rotation.y = THREE.MathUtils.damp(this.runnerRig.root.rotation.y, 0, 14, dt);
+          this.runnerRig.bodyPivot.position.set(0, 0, 0);
+          this.runnerRig.root.visible = this.invulnTimer <= 0 || Math.floor(elapsedSec * 18) % 2 === 0;
+          this.runnerRig.shadow.position.y = Math.max(0.02, supportY - (this.playerY + boardLift) + 0.02);
+          const shadowScale = Math.max(0.35, 1 - Math.max(0, this.playerY - supportY) * 0.14);
+          this.runnerRig.shadow.scale.set(shadowScale, 1, shadowScale);
+          this.runnerRig.bodyPivot.scale.set(this.squashX, isSliding ? 0.56 : this.squashY, this.squashX);
+          this.runnerRig.bodyPivot.rotation.y = THREE.MathUtils.damp(this.runnerRig.bodyPivot.rotation.y, boardActive && !isSliding ? 0.36 : 0, 14, dt);
+          this.runnerRig.bodyPivot.rotation.z = THREE.MathUtils.clamp(-lastVx * 0.032, -0.32, 0.32);
+          this.runnerRig.bodyPivot.rotation.x = isSliding ? 0.48 : jetpackActive ? -0.22 : !this.grounded ? -0.1 : -0.06;
+
+          this.stridePhase += totalDz * 0.9;
+          const swing = boardActive ? 0.18 : this.grounded && !isSliding ? Math.sin(this.stridePhase) * 0.88 : 0.25;
+          this.runnerRig.leftLeg.rotation.x = swing;
+          this.runnerRig.rightLeg.rotation.x = -swing;
+          this.runnerRig.leftArm.rotation.x = boardActive ? -0.3 : -swing * 0.85;
+          this.runnerRig.rightArm.rotation.x = boardActive ? 0.3 : swing * 0.85;
+          if (this.runnerRig.tail) this.runnerRig.tail.rotation.y = Math.sin(this.stridePhase * 1.1) * 0.28;
+
+          for (const sec of this.sections) {
+            if (sec.zStart - SECTION_LENGTH > this.playerZ + 18) {
+              let minZ = Infinity;
+              for (const s of this.sections) if (s.zStart < minZ) minZ = s.zStart;
+              sec.zStart = minZ - SECTION_LENGTH;
+              sec.group.position.z = sec.zStart;
+            }
+          }
+          this.pruneBehindEntities();
+          this.ensureAheadTrack();
+          this.sunLight.position.set(this.playerX + 18, 28, this.playerZ + 14);
+          this.sunLight.target.position.set(this.playerX, 0, this.playerZ - 14);
+          this.updateCameraRig(dt);
+
+          this.hudEmitTimer -= dt;
+          if (this.hudEmitTimer <= 0) {
+            this.hudEmitTimer = 0.1;
+            this.emitHud();
+          }
+        }
+        updateCameraRig(dt) {
+          const targetFov = this.activePowerups.jetpack > 0 ? 67 : 58 + (this.speed - 15.5) * 0.22;
+          if (Math.abs(this.camera.fov - targetFov) > 0.05) {
+            this.camera.fov = THREE.MathUtils.damp(this.camera.fov, targetFov, 6, dt);
+            this.camera.updateProjectionMatrix();
+          }
+          this.camPos.x = THREE.MathUtils.damp(this.camPos.x, this.playerX * 0.65, 9, dt);
+          this.camPos.y = THREE.MathUtils.damp(this.camPos.y, this.playerY + 4.35, 8, dt);
+          this.camPos.z = THREE.MathUtils.damp(this.camPos.z, this.playerZ + 7.8, 18, dt);
+          const shakeMag = this.cameraTrauma * this.cameraTrauma * 0.42;
+          const sx = shakeMag > 0 ? (Math.random() - 0.5) * shakeMag : 0;
+          const sy = shakeMag > 0 ? (Math.random() - 0.5) * shakeMag : 0;
+          this.camera.position.set(this.camPos.x + sx, this.camPos.y + sy, this.camPos.z);
+          _vec3.set(this.playerX * 0.45, this.playerY + 1.55, this.playerZ - 13);
+          this.camera.lookAt(_vec3);
+        }
+        pruneBehindEntities() {
+          const cutoffZ = this.playerZ + 16;
+          if (this.obstacles.some((o) => o.z > cutoffZ)) {
+            this.obstacles = this.obstacles.filter((o) => {
+              if (o.z > cutoffZ) {
+                const m = this.obstacleMeshes.get(o.id);
+                if (m) { this.scene.remove(m); this.disposeObject3D(m); }
+                this.obstacleMeshes.delete(o.id);
+                return false;
+              }
+              return true;
+            });
+          }
+          if (this.coins.some((c) => c.z > cutoffZ || c.collected)) {
+            this.coins = this.coins.filter((c) => {
+              if (c.z > cutoffZ || c.collected) {
+                const m = this.coinMeshes.get(c.id);
+                if (m) { this.scene.remove(m); this.disposeObject3D(m); }
+                this.coinMeshes.delete(c.id);
+                return false;
+              }
+              return true;
+            });
+          }
+          if (this.powerups.some((p) => p.z > cutoffZ || p.collected)) {
+            this.powerups = this.powerups.filter((p) => {
+              if (p.z > cutoffZ || p.collected) {
+                const m = this.powerupMeshes.get(p.id);
+                if (m) { this.scene.remove(m); this.disposeObject3D(m); }
+                this.powerupMeshes.delete(p.id);
+                return false;
+              }
+              return true;
+            });
+          }
+        }
+        dispose() {
+          this.disposed = true;
+          cancelAnimationFrame(this.frameId);
+          clearTimeout(this.frameId);
+          window.removeEventListener('keydown', this.handleKeyDown);
+          window.removeEventListener('blur', this.handleWindowBlur);
+          document.removeEventListener('visibilitychange', this.handleVisibilityChange);
+          const canvas = this.renderer.domElement;
+          canvas.removeEventListener('pointerdown', this.handlePointerDown);
+          canvas.removeEventListener('pointermove', this.handlePointerMove);
+          canvas.removeEventListener('pointerup', this.handlePointerUp);
+          canvas.removeEventListener('pointercancel', this.handlePointerUp);
+          canvas.removeEventListener('dblclick', this.handleDblClick);
+          this.resizeObserver.disconnect();
+          this.clearDynamicEntities();
+          if (this.runnerRig) this.disposeObject3D(this.runnerRig.root);
+          this.particleMesh.geometry.dispose();
+          this.particleMesh.material.dispose();
+          this.roadMeshTemplateGeo.dispose();
+          this.roadMaterial.dispose();
+          this.textures.dispose();
+          this.renderer.dispose();
+          if (canvas.parentElement === this.container) this.container.removeChild(canvas);
+        }
+      }
+
+      // =========================================================================
+      // 5. UI ICONS & COMPONENTS (HTM + REACT 19)
+      // =========================================================================
+      const GaliLogo = () => html`
+        <div className="flex flex-col items-center select-none" aria-label="Phursiti Runner 3D">
+          <svg viewBox="0 0 480 124" className="w-[min(92vw,440px)] h-auto drop-shadow-[0_6px_0_rgba(20,30,60,0.45)]" role="img" aria-label="Phursiti Runner 3D">
+            <polygon points="36,18 54,18 45,36" fill="#ff5a36" stroke="#141e3c" strokeWidth="3" />
+            <polygon points="62,14 80,14 71,32" fill="#ffd23f" stroke="#141e3c" strokeWidth="3" />
+            <polygon points="400,14 418,14 409,32" fill="#5be0ff" stroke="#141e3c" strokeWidth="3" />
+            <polygon points="426,18 444,18 435,36" fill="#16a34a" stroke="#141e3c" strokeWidth="3" />
+            <rect x="16" y="24" width="448" height="82" rx="20" fill="#141e3c" />
+            <rect x="16" y="18" width="448" height="82" rx="20" fill="#ff5a36" stroke="#fff7ed" strokeWidth="4" />
+            <rect x="26" y="27" width="428" height="64" rx="14" fill="none" stroke="#ffd23f" strokeWidth="2.5" strokeDasharray="8 6" />
+            <text x="200" y="70" textAnchor="middle" fill="#ffffff" stroke="#141e3c" strokeWidth="7" paintOrder="stroke fill" fontFamily="Baloo 2, system-ui, sans-serif" fontWeight="800" fontSize="34" letterSpacing="0.4">PHURSITI RUNNER</text>
+            <rect x="372" y="37" width="68" height="44" rx="11" fill="#ffd23f" stroke="#141e3c" strokeWidth="4" />
+            <text x="406" y="68" textAnchor="middle" fill="#141e3c" fontFamily="Baloo 2, system-ui, sans-serif" fontWeight="800" fontSize="27">3D</text>
+          </svg>
+          <p className="font-urdu text-white text-lg sm:text-xl leading-none mt-1 gali-stroke">پھرسِتی رنر — بازار کی دوڑ</p>
+        </div>
+      `;
+
+      const CoinIcon = ({ className = 'w-6 h-6' }) => html`
+        <svg viewBox="0 0 24 24" className=${className} aria-hidden="true">
+          <circle cx="12" cy="12" r="10" fill="#ffd23f" stroke="#141e3c" strokeWidth="2.2" />
+          <circle cx="12" cy="12" r="6.2" fill="#f59e0b" stroke="#fef08a" strokeWidth="1.4" />
+          <path d="M12 7.8 L13.4 10.6 L16.2 12 L13.4 13.4 L12 16.2 L10.6 13.4 L7.8 12 L10.6 10.6 Z" fill="#fef08a" />
+        </svg>
+      `;
+
+      const KeyIcon = ({ className = 'w-6 h-6' }) => html`
+        <svg viewBox="0 0 24 24" className=${className} aria-hidden="true">
+          <circle cx="8.5" cy="12" r="5" fill="#5be0ff" stroke="#141e3c" strokeWidth="2.2" />
+          <circle cx="8.5" cy="12" r="2" fill="#141e3c" />
+          <path d="M13 12 H21 V16 H18.5 V13.8 H16.5 V16 H14 V13.5" fill="none" stroke="#5be0ff" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" />
+          <path d="M13.2 11.2 H21" stroke="#e0f2fe" strokeWidth="1.2" strokeLinecap="round" />
+        </svg>
+      `;
+
+      const MagnetIcon = ({ className = 'w-5 h-5' }) => html`
+        <svg viewBox="0 0 24 24" className=${className} aria-hidden="true">
+          <path d="M6 4 V12 A6 6 0 0 0 18 12 V4" fill="none" stroke="#ef4444" strokeWidth="4.2" />
+          <rect x="4" y="3" width="4" height="3.5" fill="#e2e8f0" stroke="#141e3c" strokeWidth="1.2" />
+          <rect x="16" y="3" width="4" height="3.5" fill="#e2e8f0" stroke="#141e3c" strokeWidth="1.2" />
+        </svg>
+      `;
+
+      const MultiplierIcon = ({ className = 'w-5 h-5' }) => html`
+        <svg viewBox="0 0 24 24" className=${className} aria-hidden="true">
+          <polygon points="12,2 15,8.5 22,9.5 17,14.5 18.2,21.5 12,18 5.8,21.5 7,14.5 2,9.5 9,8.5" fill="#ffd23f" stroke="#141e3c" strokeWidth="2" />
+        </svg>
+      `;
+
+      const JetpackIcon = ({ className = 'w-5 h-5' }) => html`
+        <svg viewBox="0 0 24 24" className=${className} aria-hidden="true">
+          <rect x="5" y="4" width="5.5" height="12" rx="2.5" fill="#ff5a36" stroke="#141e3c" strokeWidth="1.8" />
+          <rect x="13.5" y="4" width="5.5" height="12" rx="2.5" fill="#ff5a36" stroke="#141e3c" strokeWidth="1.8" />
+          <polygon points="6,17 9.5,17 7.75,22" fill="#ffd23f" />
+          <polygon points="14.5,17 18,17 16.25,22" fill="#ffd23f" />
+        </svg>
+      `;
+
+      const SneakersIcon = ({ className = 'w-5 h-5' }) => html`
+        <svg viewBox="0 0 24 24" className=${className} aria-hidden="true">
+          <path d="M4 14 L8 7 L13 10 L20 12.5 V17 H4 Z" fill="#22c55e" stroke="#141e3c" strokeWidth="2" strokeLinejoin="round" />
+          <rect x="3.5" y="16.5" width="17" height="3" rx="1" fill="#ffffff" stroke="#141e3c" strokeWidth="1.5" />
+        </svg>
+      `;
+
+      const BoardIcon = ({ className = 'w-5 h-5' }) => html`
+        <svg viewBox="0 0 24 24" className=${className} aria-hidden="true">
+          <path d="M3 11.5 L6 10 H18 L21 11.5 L18 14 H6 Z" fill="#ff5a36" stroke="#141e3c" strokeWidth="2" strokeLinejoin="round" />
+          <line x1="7.5" y1="12" x2="16.5" y2="12" stroke="#ffd23f" strokeWidth="2" strokeLinecap="round" />
+          <circle cx="8" cy="16.5" r="2.1" fill="#5be0ff" stroke="#141e3c" strokeWidth="1.5" />
+          <circle cx="16" cy="16.5" r="2.1" fill="#5be0ff" stroke="#141e3c" strokeWidth="1.5" />
+        </svg>
+      `;
+
+      const PauseIcon = ({ className = 'w-5 h-5' }) => html`
+        <svg viewBox="0 0 24 24" className=${className} aria-hidden="true">
+          <rect x="6" y="5" width="4.5" height="14" rx="1.5" fill="#ffffff" />
+          <rect x="13.5" y="5" width="4.5" height="14" rx="1.5" fill="#ffffff" />
+        </svg>
+      `;
+
+      const SoundIcon = ({ muted, className = 'w-5 h-5' }) => html`
+        <svg viewBox="0 0 24 24" className=${className} aria-hidden="true">
+          <path d="M4 9.5 H8.5 L14 5 V19 L8.5 14.5 H4 Z" fill="#ffffff" stroke="#141e3c" strokeWidth="1.6" strokeLinejoin="round" />
+          ${muted
+            ? html`<path d="M17 9 L21 15 M21 9 L17 15" stroke="#ff5a36" strokeWidth="2.4" strokeLinecap="round" />`
+            : html`<path d="M17 8.5 A4.5 4.5 0 0 1 17 15.5 M19.5 6 A8 8 0 0 1 19.5 18" fill="none" stroke="#5be0ff" strokeWidth="2.2" strokeLinecap="round" />`}
+        </svg>
+      `;
+
+      const MissionIcon = ({ className = 'w-5 h-5' }) => html`
+        <svg viewBox="0 0 24 24" className=${className} aria-hidden="true">
+          <rect x="4" y="4" width="16" height="17" rx="3" fill="#ffd23f" stroke="#141e3c" strokeWidth="2" />
+          <rect x="8.5" y="2" width="7" height="3.5" rx="1.2" fill="#5be0ff" stroke="#141e3c" strokeWidth="1.6" />
+          <path d="M8 10.5 L10 12.5 L14 8.5" fill="none" stroke="#141e3c" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+          <line x1="8" y1="15.5" x2="16" y2="15.5" stroke="#141e3c" strokeWidth="2" strokeLinecap="round" />
+        </svg>
+      `;
+
+      const TrophyIcon = ({ className = 'w-5 h-5' }) => html`
+        <svg viewBox="0 0 24 24" className=${className} aria-hidden="true">
+          <path d="M7 4 H17 V10 A5 5 0 0 1 7 10 Z" fill="#ffd23f" stroke="#141e3c" strokeWidth="2" strokeLinejoin="round" />
+          <path d="M7 6 H4.5 A1.5 1.5 0 0 0 3 7.5 V9 A3 3 0 0 0 7 11" fill="none" stroke="#ffd23f" strokeWidth="2" strokeLinecap="round" />
+          <path d="M17 6 H19.5 A1.5 1.5 0 0 1 21 7.5 V9 A3 3 0 0 1 17 11" fill="none" stroke="#ffd23f" strokeWidth="2" strokeLinecap="round" />
+          <line x1="12" y1="15" x2="12" y2="19" stroke="#ffd23f" strokeWidth="2.6" />
+          <rect x="8" y="19" width="8" height="2.6" rx="1.2" fill="#ff5a36" stroke="#141e3c" strokeWidth="1.4" />
+        </svg>
+      `;
+
+      const StreakIcon = ({ className = 'w-5 h-5' }) => html`
+        <svg viewBox="0 0 24 24" className=${className} aria-hidden="true">
+          <path d="M12.5 2.5 C12.5 2.5 18 7.5 18 13.2 A6 6 0 1 1 6 13.2 C6 9.8 8 7.4 9.5 6 C9.5 8.5 11.2 9.4 11.2 9.4 C11.2 9.4 10.6 6.2 12.5 2.5 Z" fill="#ff5a36" stroke="#141e3c" strokeWidth="1.8" strokeLinejoin="round" />
+          <path d="M12 11.5 C13.8 13 14.5 14.5 14.5 16 A2.5 2.5 0 0 1 9.5 16 C9.5 14.3 10.8 13 12 11.5 Z" fill="#ffd23f" />
+        </svg>
+      `;
+
+      const POWERUP_META = {
+        magnet: { label: 'Magnet', color: '#ef4444' },
+        multiplier: { label: '2x Boost', color: '#ffd23f' },
+        jetpack: { label: 'Jetpack', color: '#ff5a36' },
+        sneakers: { label: 'Sneakers', color: '#22c55e' },
+      };
+
+      const renderPowerupIcon = (kind) => {
+        if (kind === 'magnet') return html`<${MagnetIcon} className="w-5 h-5" />`;
+        if (kind === 'multiplier') return html`<${MultiplierIcon} className="w-5 h-5" />`;
+        if (kind === 'jetpack') return html`<${JetpackIcon} className="w-5 h-5" />`;
+        return html`<${SneakersIcon} className="w-5 h-5" />`;
+      };
+
+      const GameHud = ({ hud, muted, banner, onPause, onToggleMute }) => {
+        const activePowerupList = ['jetpack', 'magnet', 'multiplier', 'sneakers'].filter((k) => hud.activePowerups[k] > 0);
+        return html`
+          <div className="fixed inset-0 z-10 pointer-events-none select-none">
+            <header id="hud" className="safe-top flex items-start justify-between px-4 sm:px-6 pt-2.5 text-white font-extrabold text-[22px] sm:text-[26px] gali-text-shadow">
+              <div className="flex flex-col leading-tight">
+                <div className="flex items-baseline gap-2.5 tabular-nums">
+                  <span className="text-3xl sm:text-4xl gali-stroke" data-testid="hud-score">${hud.score}</span>
+                  ${hud.multiplier > 1 && html`<span className="text-lg sm:text-xl text-[#ffd23f] gali-stroke">×${hud.multiplier}</span>`}
+                </div>
+                <span className="text-sm sm:text-base font-extrabold text-white gali-stroke tabular-nums">${hud.distance}m</span>
+                ${(hud.boardRemaining > 0 || activePowerupList.length > 0) && html`
+                  <div className="mt-2 flex flex-col gap-1.5">
+                    ${hud.boardRemaining > 0 && html`
+                      <div data-testid="hud-board-timer" className="flex items-center gap-2 px-2.5 py-1 rounded-lg bg-[#121c36]/82 border border-[#5be0ff]/45 w-36">
+                        <${BoardIcon} className="w-5 h-5" />
+                        <div className="flex-1 flex flex-col gap-0.5">
+                          <div className="flex justify-between text-[11px] leading-none font-bold text-[#5be0ff]">
+                            <span>Board</span>
+                            <span className="tabular-nums">${hud.boardRemaining.toFixed(1)}s</span>
+                          </div>
+                          <div className="h-1.5 w-full rounded-full bg-white/20 overflow-hidden">
+                            <div className="h-full rounded-full transition-all duration-100 bg-[#5be0ff]" style=${{ width: `${Math.max(0, Math.min(100, (hud.boardRemaining / HOVERBOARD_DURATION) * 100))}%` }} />
+                          </div>
+                        </div>
+                      </div>
+                    `}
+                    ${activePowerupList.map((kind) => {
+                      const rem = hud.activePowerups[kind];
+                      const pct = Math.max(0, Math.min(100, (rem / POWERUP_DURATIONS[kind]) * 100));
+                      const meta = POWERUP_META[kind];
+                      return html`
+                        <div key=${kind} className="flex items-center gap-2 px-2.5 py-1 rounded-lg bg-[#121c36]/82 border border-white/15 w-36">
+                          ${renderPowerupIcon(kind)}
+                          <div className="flex-1 flex flex-col gap-0.5">
+                            <div className="flex justify-between text-[11px] leading-none font-bold">
+                              <span>${meta.label}</span>
+                              <span className="tabular-nums">${rem.toFixed(1)}s</span>
+                            </div>
+                            <div className="h-1.5 w-full rounded-full bg-white/20 overflow-hidden">
+                              <div className="h-full rounded-full transition-all duration-100" style=${{ width: `${pct}%`, backgroundColor: meta.color }} />
+                            </div>
+                          </div>
+                        </div>
+                      `;
+                    })}
+                  </div>
+                `}
+              </div>
+
+              <div className="flex items-center gap-3 sm:gap-4">
+                <span className="flex items-center gap-1.5 tabular-nums" data-testid="hud-boards" title="Hoverboards">
+                  <${BoardIcon} className="w-6 h-6 sm:w-7 sm:h-7" />
+                  <b className="text-white gali-stroke">${hud.boards}</b>
+                </span>
+                <span className="flex items-center gap-1.5 tabular-nums" data-testid="hud-coins">
+                  <${CoinIcon} className="w-6 h-6 sm:w-7 sm:h-7" />
+                  <b className="text-[#ffd23f] gali-stroke">${hud.runCoins}</b>
+                </span>
+                <span className="flex items-center gap-1.5 tabular-nums" data-testid="hud-keys">
+                  <${KeyIcon} className="w-6 h-6 sm:w-7 sm:h-7" />
+                  <i className="not-italic text-[#5be0ff] gali-stroke">${hud.keys}</i>
+                </span>
+                <div className="flex items-center gap-2 pointer-events-auto ml-1">
+                  <button
+                    type="button"
+                    tabIndex=${-1}
+                    onClick=${(e) => { e.currentTarget.blur(); onToggleMute(); }}
+                    aria-label=${muted ? 'Unmute sound (M)' : 'Mute sound (M)'}
+                    className="w-10 h-10 sm:w-11 sm:h-11 flex items-center justify-center rounded-xl bg-[#121c36]/82 border border-white/20 shadow-md hover:bg-[#1b294d] active:translate-y-0.5 cursor-pointer"
+                  >
+                    <${SoundIcon} muted=${muted} className="w-5 h-5" />
+                  </button>
+                  <button
+                    type="button"
+                    tabIndex=${-1}
+                    onClick=${(e) => { e.currentTarget.blur(); onPause(); }}
+                    aria-label="Pause game (P)"
+                    className="w-10 h-10 sm:w-11 sm:h-11 flex items-center justify-center rounded-xl bg-[#121c36]/82 border border-white/20 shadow-md hover:bg-[#1b294d] active:translate-y-0.5 cursor-pointer"
+                  >
+                    <${PauseIcon} className="w-5 h-5" />
+                  </button>
+                </div>
+              </div>
+            </header>
+
+            ${banner && html`
+              <div id="msg" key=${banner.id} className="fixed left-0 right-0 top-[22%] text-center px-4 pointer-events-none msg-banner-anim">
+                <span className=${`inline-block text-2xl sm:text-3xl font-extrabold gali-stroke ${banner.tone === 'key' ? 'text-[#5be0ff]' : banner.tone === 'gold' ? 'text-[#ffd23f]' : banner.tone === 'warn' ? 'text-[#ff5a36]' : 'text-white'}`}>
+                  ${banner.text}
+                </span>
+              </div>
+            `}
+          </div>
+        `;
+      };
+
+      const TitleOverlay = ({ save, onStart, onSelectCharacter, onBuyBoard, onWatchAd, onOpenMissions, onOpenLeaderboard, onOpenStreak, onToggleMute }) => {
+        const [notice, setNotice] = useState(null);
+        const missionSummary = countMissionSummary(save.dailyMissions);
+        const streakStatus = evaluateLoginStreakStatus(save.loginStreak, getLocalDateKey());
+
+        const showTempNotice = (msg) => {
+          setNotice(msg);
+          window.setTimeout(() => setNotice(null), 2000);
+        };
+
+        return html`
+          <div className="fixed inset-0 z-10 flex flex-col justify-between pointer-events-none safe-top safe-bottom px-4 py-3 sm:px-6 sm:py-5">
+            <div className="flex items-start justify-between gap-3">
+              <div className="flex flex-wrap items-center gap-3 sm:gap-4 text-lg sm:text-xl font-extrabold gali-text-shadow tabular-nums">
+                <span className="flex items-center gap-1.5">
+                  <${CoinIcon} className="w-6 h-6" />
+                  <b className="text-[#ffd23f]">${save.totalCoins}</b>
+                </span>
+                <span className="flex items-center gap-1.5" data-testid="title-keys">
+                  <${KeyIcon} className="w-6 h-6" />
+                  <i className="not-italic text-[#5be0ff]">${save.keys}</i>
+                </span>
+                <span className="flex items-center gap-1.5" data-testid="title-boards">
+                  <${BoardIcon} className="w-6 h-6" />
+                  <b className="text-white">${save.boards}</b>
+                </span>
+                ${save.bestScore > 0 && html`<span className="text-white/95 text-base sm:text-lg">Best <span className="text-[#ffd23f]">${save.bestScore}</span></span>`}
+              </div>
+
+              <div className="pointer-events-auto flex flex-wrap items-center justify-end gap-1.5 sm:gap-2">
+                <button
+                  type="button"
+                  onClick=${onOpenStreak}
+                  aria-label=${streakStatus.canClaimToday ? `Daily Login Streak: Claim Day ${streakStatus.activeStreakDay} (+${streakStatus.todayRewardCoins} Coins)` : `Daily Login Streak: Day ${streakStatus.activeStreakDay} claimed`}
+                  className=${`h-10 sm:h-11 px-2.5 sm:px-3 flex items-center gap-1.5 rounded-xl border shadow-lg transition-transform active:translate-y-0.5 cursor-pointer text-xs sm:text-sm font-extrabold whitespace-nowrap ${streakStatus.canClaimToday ? 'bg-[#ffd23f] text-[#141e3c] border-white hover:bg-[#ffe066]' : 'bg-[#121c36]/85 text-white border-white/20 hover:bg-[#1b294d]'}`}
+                >
+                  <${StreakIcon} className="w-4 h-4 sm:w-5 sm:h-5" />
+                  <span>Day ${streakStatus.activeStreakDay}</span>
+                  ${streakStatus.canClaimToday && html`<span className="tabular-nums text-[11px] font-extrabold px-1.5 py-0.5 rounded-md bg-[#141e3c] text-[#ffd23f]">+${streakStatus.todayRewardCoins}</span>`}
+                </button>
+
+                <button
+                  type="button"
+                  onClick=${onOpenLeaderboard}
+                  aria-label="Top 5 High Scores"
+                  className="h-10 sm:h-11 px-2.5 sm:px-3 flex items-center gap-1.5 rounded-xl bg-[#121c36]/85 text-white border border-white/20 shadow-lg hover:bg-[#1b294d] active:translate-y-0.5 transition-transform cursor-pointer text-xs sm:text-sm font-extrabold whitespace-nowrap"
+                >
+                  <${TrophyIcon} className="w-4 h-4 sm:w-5 sm:h-5" />
+                  <span>Top 5</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick=${onOpenMissions}
+                  aria-label=${`Daily Missions (${missionSummary.completed} of ${missionSummary.total} completed)`}
+                  className=${`h-10 sm:h-11 px-2.5 sm:px-3 flex items-center gap-1.5 rounded-xl border shadow-lg transition-transform active:translate-y-0.5 cursor-pointer text-xs sm:text-sm font-extrabold whitespace-nowrap ${missionSummary.claimable > 0 ? 'bg-[#ffd23f] text-[#141e3c] border-white hover:bg-[#ffe066]' : 'bg-[#121c36]/85 text-white border-white/20 hover:bg-[#1b294d]'}`}
+                >
+                  <${MissionIcon} className="w-4 h-4 sm:w-5 sm:h-5" />
+                  <span>Missions</span>
+                  <span className=${`tabular-nums text-xs font-extrabold px-1.5 py-0.5 rounded-md ${missionSummary.claimable > 0 ? 'bg-[#141e3c] text-[#ffd23f]' : 'bg-white/15 text-[#ffd23f]'}`}>
+                    ${missionSummary.claimable > 0 ? `${missionSummary.claimable} Ready` : `${missionSummary.completed}/${missionSummary.total}`}
+                  </span>
+                </button>
+
+                <button
+                  type="button"
+                  tabIndex=${-1}
+                  onClick=${(e) => { e.currentTarget.blur(); onToggleMute(); }}
+                  aria-label=${save.muted ? 'Unmute sound (M)' : 'Mute sound (M)'}
+                  className="w-10 h-10 sm:w-11 sm:h-11 flex items-center justify-center rounded-xl bg-[#121c36]/85 border border-white/20 shadow-lg hover:bg-[#1b294d] active:translate-y-0.5 transition-transform cursor-pointer shrink-0"
+                >
+                  <${SoundIcon} muted=${save.muted} className="w-5 h-5 sm:w-6 sm:h-6" />
+                </button>
+              </div>
+            </div>
+
+            <div className="flex flex-col items-center mt-1 sm:mt-2"><${GaliLogo} /></div>
+            <div className="flex-1 min-h-[100px]" />
+
+            <div className="flex flex-col items-center gap-2 pb-0.5">
+              ${notice && html`<div role="status" className="px-4 py-1.5 rounded-xl bg-[#121c36]/90 border border-[#ffd23f]/50 text-[#ffd23f] text-sm font-bold shadow-md">${notice}</div>`}
+
+              <div role="group" aria-label="Hoverboard Shop and Ads" className="pointer-events-auto flex flex-wrap items-center justify-center gap-1.5 p-1 rounded-2xl bg-[#121c36]/85 border border-white/20 shadow-xl">
+                <button
+                  type="button"
+                  onClick=${() => {
+                    const res = onBuyBoard();
+                    if (res.ok) showTempNotice('+1 Hoverboard Added!');
+                    else if (res.reason) showTempNotice(res.reason);
+                  }}
+                  className=${`px-3 py-1.5 rounded-xl text-xs sm:text-sm font-extrabold whitespace-nowrap cursor-pointer flex items-center gap-1.5 transition-colors ${save.keys >= BOARD_KEY_COST ? 'bg-[#0284c7] hover:bg-[#0ea5e9] text-white' : 'bg-white/8 text-white/75 hover:bg-white/14'}`}
+                >
+                  <${BoardIcon} className="w-4 h-4" />
+                  <span>+1 Board</span>
+                  <span className="flex items-center gap-0.5 text-[#5be0ff] tabular-nums"><${KeyIcon} className="w-3.5 h-3.5" />${BOARD_KEY_COST}</span>
+                </button>
+                <button type="button" onClick=${() => onWatchAd('board')} className="px-3 py-1.5 rounded-xl bg-[#ff5a36] hover:bg-[#ff6e4d] text-white text-xs sm:text-sm font-extrabold whitespace-nowrap cursor-pointer">
+                  Ad: +1 Board
+                </button>
+                <button type="button" onClick=${() => onWatchAd('keys')} className="px-3 py-1.5 rounded-xl bg-[#16a34a] hover:bg-[#22c55e] text-white text-xs sm:text-sm font-extrabold whitespace-nowrap cursor-pointer">
+                  Ad: +${AD_REWARD_KEYS} Keys
+                </button>
+              </div>
+
+              <div role="group" aria-label="Choose Runner" className="pointer-events-auto flex items-center gap-1.5 p-1 rounded-2xl bg-[#121c36]/85 border border-white/20 shadow-xl">
+                ${CHARACTERS.map((char) => {
+                  const unlocked = save.unlockedCharacters.includes(char.id);
+                  const selected = save.selectedCharacter === char.id;
+                  return html`
+                    <button
+                      key=${char.id}
+                      type="button"
+                      onClick=${() => {
+                        const res = onSelectCharacter(char.id);
+                        if (!res.ok && res.reason) showTempNotice(res.reason);
+                        else setNotice(null);
+                      }}
+                      className=${`px-3 py-1.5 rounded-xl text-sm font-extrabold whitespace-nowrap shrink-0 transition-colors cursor-pointer flex items-center gap-1.5 ${selected ? 'bg-[#ffd23f] text-[#141e3c] shadow-sm' : unlocked ? 'text-white hover:bg-white/10' : 'text-white/80 hover:bg-white/10'}`}
+                    >
+                      <span>${char.name}</span>
+                      ${!unlocked && html`<span className="flex items-center gap-0.5 text-xs text-[#ffd23f] tabular-nums"><${CoinIcon} className="w-3.5 h-3.5" />${char.unlockCoins}</span>`}
+                    </button>
+                  `;
+                })}
+              </div>
+
+              <button type="button" data-start="true" onClick=${onStart} className="pointer-events-auto arcade-btn px-9 py-2.5 sm:py-3 rounded-2xl text-white text-2xl sm:text-3xl font-extrabold tracking-wide border-2 border-white/85 whitespace-nowrap cursor-pointer">
+                Tap to Dash!
+              </button>
+              <p className="text-xs sm:text-sm font-semibold text-white/95 gali-text-shadow text-center tracking-wide">
+                A/D or ←/→ Dodge · W/↑/Space Jump · S/↓ Slide · Double-Tap / B Board
+              </p>
+            </div>
+          </div>
+        `;
+      };
+
+      const GameModals = ({ screenState, runSnapshot, canAdRevive, claimableMissionsCount, onResume, onRestart, onBackToTitle, onReviveWithKey, onWatchAdRevive, onOpenMissions, onOpenLeaderboard }) => {
+        if (screenState === 'paused') {
+          return html`
+            <div role="dialog" aria-modal="true" aria-labelledby="pause-title" className="fixed inset-0 z-20 flex items-center justify-center p-4 bg-[#0f172a]/55">
+              <div className="w-full max-w-sm rounded-3xl bg-[#121c36]/95 border-2 border-white/20 p-6 shadow-2xl text-center">
+                <h2 id="pause-title" className="text-3xl font-extrabold text-white gali-text-shadow">Game Paused</h2>
+                <p className="text-sm text-white/75 mt-1 mb-6">Take a chai break — the street waits for you.</p>
+                <div className="flex flex-col gap-3">
+                  <button type="button" onClick=${onResume} className="arcade-btn w-full py-3 rounded-2xl text-white text-xl font-extrabold border border-white/60 cursor-pointer">Resume</button>
+                  <button type="button" onClick=${onRestart} className="w-full py-2.5 rounded-2xl bg-[#1e293b] hover:bg-[#334155] border border-white/15 text-white text-lg font-bold cursor-pointer">Restart Run</button>
+                  <button type="button" onClick=${onBackToTitle} className="w-full py-2.5 rounded-2xl bg-transparent hover:bg-white/10 text-white/85 text-base font-bold cursor-pointer">Back to Title</button>
+                </div>
+              </div>
+            </div>
+          `;
+        }
+        if (screenState === 'gameover' && runSnapshot) {
+          const keyCost = computeReviveKeyCost(runSnapshot.revivesUsed);
+          const canRevive = runSnapshot.keysRemaining >= keyCost;
+          return html`
+            <div role="dialog" aria-modal="true" aria-labelledby="gameover-title" className="fixed inset-0 z-20 flex items-center justify-center p-4 bg-[#0f172a]/60">
+              <div className="w-full max-w-sm rounded-3xl bg-[#121c36]/95 border-2 border-white/20 p-6 shadow-2xl text-center">
+                ${runSnapshot.isNewBest
+                  ? html`<p className="text-sm font-extrabold text-[#ffd23f] tracking-wide mb-1">NEW STREET RECORD!</p>`
+                  : html`<p className="text-sm font-bold text-[#ff5a36] mb-1">Crashed into ${runSnapshot.causeLabel || 'Obstacle'}</p>`}
+                <h2 id="gameover-title" className="text-3xl font-extrabold text-white gali-text-shadow">Run Over</h2>
+                <div className="grid grid-cols-3 gap-2.5 my-5">
+                  <div className="rounded-2xl bg-white/8 border border-white/12 p-3">
+                    <div className="text-xs text-white/70 font-semibold">Score</div>
+                    <div className="text-2xl font-extrabold text-white tabular-nums">${runSnapshot.score}</div>
+                  </div>
+                  <div className="rounded-2xl bg-white/8 border border-white/12 p-3">
+                    <div className="text-xs text-white/70 font-semibold">Distance</div>
+                    <div className="text-2xl font-extrabold text-[#5be0ff] tabular-nums">${runSnapshot.distance}m</div>
+                  </div>
+                  <div className="rounded-2xl bg-white/8 border border-white/12 p-3">
+                    <div className="text-xs text-white/70 font-semibold">Coins</div>
+                    <div className="text-2xl font-extrabold text-[#ffd23f] tabular-nums flex items-center justify-center gap-1"><${CoinIcon} className="w-4 h-4" />${runSnapshot.runCoins}</div>
+                  </div>
+                </div>
+                <div className="text-sm text-white/80 font-bold mb-5 tabular-nums">Best Score: <span className="text-[#ffd23f]">${runSnapshot.bestScore}</span></div>
+                <div className="flex flex-col gap-3">
+                  ${canRevive && html`
+                    <button type="button" onClick=${onReviveWithKey} className="w-full py-3 rounded-2xl bg-[#0284c7] hover:bg-[#0ea5e9] border-2 border-[#5be0ff] text-white text-lg font-extrabold flex items-center justify-center gap-2 shadow-lg cursor-pointer">
+                      <${KeyIcon} className="w-5 h-5" />
+                      <span>Save Me (${keyCost} ${keyCost === 1 ? 'Key' : 'Keys'})</span>
+                    </button>
+                  `}
+                  ${canAdRevive && html`
+                    <button type="button" onClick=${onWatchAdRevive} className="w-full py-2.5 rounded-2xl bg-[#16a34a] hover:bg-[#22c55e] border border-[#86efac]/70 text-white text-base font-extrabold flex items-center justify-center gap-2 shadow-md cursor-pointer">
+                      Watch Ad — Free Save Me
+                    </button>
+                  `}
+                  <button type="button" data-start="true" onClick=${onRestart} className="arcade-btn w-full py-3 rounded-2xl text-white text-xl font-extrabold border border-white/70 cursor-pointer">Play Again</button>
+                  <div className="grid grid-cols-2 gap-2">
+                    <button type="button" onClick=${onOpenMissions} className=${`py-2.5 px-2 rounded-2xl border text-sm font-extrabold flex items-center justify-center gap-1.5 cursor-pointer ${claimableMissionsCount > 0 ? 'bg-[#ffd23f] hover:bg-[#ffe066] border-white text-[#141e3c]' : 'bg-white/10 hover:bg-white/18 border-white/15 text-white'}`}>
+                      <${MissionIcon} className="w-4 h-4 shrink-0" />
+                      <span>Missions</span>
+                      ${claimableMissionsCount > 0 && html`<span className="px-1.5 py-0.5 rounded-md bg-[#141e3c] text-[#ffd23f] text-[10px] font-extrabold">${claimableMissionsCount}</span>`}
+                    </button>
+                    <button type="button" onClick=${onOpenLeaderboard} className="py-2.5 px-2 rounded-2xl border bg-white/10 hover:bg-white/18 border-white/15 text-white text-sm font-extrabold flex items-center justify-center gap-1.5 cursor-pointer">
+                      <${TrophyIcon} className="w-4 h-4 shrink-0" />
+                      <span>Top 5</span>
+                    </button>
+                  </div>
+                  <button type="button" onClick=${onBackToTitle} className="w-full py-2.5 rounded-2xl bg-transparent hover:bg-white/10 text-white/85 text-base font-bold cursor-pointer">Title Screen</button>
+                </div>
+              </div>
+            </div>
+          `;
+        }
+        return null;
+      };
+
+      const AD_SPOTS = [
+        { sponsor: 'Chai Chowk Express', headline: 'Hot Kadak Chai — Zero Speed Limits!', tagline: 'Fuel every bazaar dash with golden spice.', accent: '#ff5a36' },
+        { sponsor: 'Phursiti Motors', headline: 'Turbo Hoverboards — Built for the Gali', tagline: 'Double-tap anytime to surf past traffic safely.', accent: '#5be0ff' },
+        { sponsor: 'Sona Bazaar Vault', headline: 'Double Your Street Treasure Today', tagline: 'Collect Cyan Keys & unlock legendary runners.', accent: '#ffd23f' },
+      ];
+
+      const RewardedAdModal = ({ rewardKind, onClaim, onClose }) => {
+        const [secondsLeft, setSecondsLeft] = useState(5);
+        const [spotIndex, setSpotIndex] = useState(0);
+
+        useEffect(() => {
+          if (!rewardKind) return;
+          setSecondsLeft(5);
+          setSpotIndex((prev) => (prev + 1) % AD_SPOTS.length);
+          const timer = window.setInterval(() => {
+            setSecondsLeft((prev) => {
+              if (prev <= 1) { window.clearInterval(timer); return 0; }
+              return prev - 1;
+            });
+          }, 1000);
+          return () => window.clearInterval(timer);
+        }, [rewardKind]);
+
+        if (!rewardKind) return null;
+        const spot = AD_SPOTS[spotIndex];
+        const progressPct = ((5 - secondsLeft) / 5) * 100;
+        const rewardLabel = rewardKind === 'board' ? `+${AD_REWARD_BOARDS} Hoverboard` : rewardKind === 'keys' ? `+${AD_REWARD_KEYS} Cyan Keys` : 'Free Run Revive';
+
+        return html`
+          <div role="dialog" aria-modal="true" aria-labelledby="reward-ad-title" className="fixed inset-0 z-30 flex items-center justify-center p-4 bg-[#0b1224]/85">
+            <div className="w-full max-w-md rounded-3xl bg-[#121c36] border-2 border-white/25 p-6 shadow-2xl text-center">
+              <div className="flex items-center justify-between text-xs font-extrabold tracking-wide uppercase text-white/75 mb-3">
+                <span>Sponsored Ad · ${spot.sponsor}</span>
+                <span className="tabular-nums text-[#ffd23f]">${secondsLeft > 0 ? `Reward in ${secondsLeft}s` : 'Reward Ready!'}</span>
+              </div>
+              <div className="rounded-2xl p-5 border border-white/15 mb-4" style=${{ background: 'linear-gradient(135deg, #1b2a4d 0%, #0f172a 100%)' }}>
+                <div className="flex items-center justify-center gap-3 mb-3">
+                  ${rewardKind === 'board' ? html`<${BoardIcon} className="w-11 h-11" />` : rewardKind === 'keys' ? html`<${KeyIcon} className="w-11 h-11" />` : html`<${CoinIcon} className="w-11 h-11" />`}
+                </div>
+                <h3 id="reward-ad-title" className="text-2xl font-extrabold text-white gali-text-shadow leading-snug">${spot.headline}</h3>
+                <p className="text-sm text-white/80 mt-1.5">${spot.tagline}</p>
+                <div className="mt-4 inline-flex items-center gap-2 px-3.5 py-1.5 rounded-xl bg-white/10 border border-white/20 text-sm font-extrabold text-[#ffd23f]">Reward: ${rewardLabel}</div>
+              </div>
+              <div className="h-2.5 w-full rounded-full bg-white/15 overflow-hidden mb-5">
+                <div className="h-full rounded-full transition-all duration-500" style=${{ width: `${progressPct}%`, backgroundColor: spot.accent }} />
+              </div>
+              <div className="flex gap-3">
+                <button type="button" onClick=${onClose} className="px-4 py-3 rounded-2xl bg-[#1e293b] hover:bg-[#334155] border border-white/15 text-white/85 text-sm font-bold cursor-pointer">Skip</button>
+                <button type="button" disabled=${secondsLeft > 0} onClick=${() => onClaim(rewardKind)} className=${`flex-1 py-3 rounded-2xl text-lg font-extrabold border transition-all ${secondsLeft > 0 ? 'bg-white/10 border-white/15 text-white/45 cursor-not-allowed' : 'arcade-btn border-white/75 text-white cursor-pointer'}`}>
+                  ${secondsLeft > 0 ? `Please wait (${secondsLeft}s)...` : `Claim ${rewardLabel}`}
+                </button>
+              </div>
+            </div>
+          </div>
+        `;
+      };
+
+      const DailyMissionsModal = ({ open, missionsState, onClaim, onClose }) => {
+        if (!open) return null;
+        const summary = countMissionSummary(missionsState);
+        return html`
+          <div role="dialog" aria-modal="true" aria-labelledby="missions-title" className="fixed inset-0 z-30 flex items-center justify-center p-4 bg-[#0f172a]/75">
+            <div className="w-full max-w-md rounded-3xl bg-[#121c36] border-2 border-[#ffd23f]/65 p-5 sm:p-6 shadow-2xl text-white">
+              <div className="flex items-start justify-between gap-3 mb-4">
+                <div className="flex items-center gap-2.5">
+                  <div className="w-10 h-10 rounded-xl bg-[#ffd23f]/15 border border-[#ffd23f]/45 flex items-center justify-center shrink-0"><${MissionIcon} className="w-6 h-6" /></div>
+                  <div>
+                    <h2 id="missions-title" className="text-2xl font-extrabold leading-tight gali-text-shadow">Daily Missions</h2>
+                    <p className="text-xs font-semibold text-white/70 tabular-nums">${missionsState.dateKey} · ${summary.completed}/${summary.total} Completed</p>
+                  </div>
+                </div>
+                <button type="button" onClick=${onClose} aria-label="Close Daily Missions" className="w-9 h-9 rounded-xl bg-white/10 hover:bg-white/20 border border-white/15 flex items-center justify-center text-lg font-extrabold text-white/90 cursor-pointer">×</button>
+              </div>
+              <div className="flex flex-col gap-3">
+                ${missionsState.missions.map((mission) => {
+                  const pct = Math.max(0, Math.min(100, (mission.progress / mission.target) * 100));
+                  const isComplete = mission.progress >= mission.target;
+                  const rewardLabel = `+${mission.rewardAmount} ${mission.rewardKind === 'keys' ? 'Keys' : 'Coins'}`;
+                  return html`
+                    <div key=${mission.id} data-testid=${`mission-card-${mission.id}`} className=${`rounded-2xl p-3.5 border transition-colors ${mission.claimed ? 'bg-[#0b1328]/80 border-[#22c55e]/35' : isComplete ? 'bg-[#1a294d] border-[#ffd23f]/80 shadow-md' : 'bg-white/8 border-white/14'}`}>
+                      <div className="flex items-start justify-between gap-3 mb-2">
+                        <div className="text-sm sm:text-base font-extrabold leading-snug text-white">${mission.title}</div>
+                        <div className="flex items-center gap-1 px-2 py-0.5 rounded-lg bg-[#0b1328]/80 border border-white/15 shrink-0 text-xs font-extrabold tabular-nums">
+                          ${mission.rewardKind === 'keys'
+                            ? html`<${KeyIcon} className="w-3.5 h-3.5" /><span className="text-[#5be0ff]">${rewardLabel}</span>`
+                            : html`<${CoinIcon} className="w-3.5 h-3.5" /><span className="text-[#ffd23f]">${rewardLabel}</span>`}
+                        </div>
+                      </div>
+                      <div className="flex items-center gap-3">
+                        <div className="flex-1">
+                          <div className="h-2.5 w-full rounded-full bg-white/15 overflow-hidden">
+                            <div className=${`h-full rounded-full transition-all duration-200 ${isComplete ? 'bg-[#22c55e]' : 'bg-[#ffd23f]'}`} style=${{ width: `${pct}%` }} />
+                          </div>
+                          <div className="mt-1 text-xs font-bold text-white/75 tabular-nums">${mission.progress} / ${mission.target}</div>
+                        </div>
+                        ${mission.claimed
+                          ? html`<span className="px-3 py-1.5 rounded-xl bg-[#16a34a]/25 border border-[#86efac]/40 text-[#86efac] text-xs font-extrabold shrink-0">Claimed ✓</span>`
+                          : isComplete
+                          ? html`<button type="button" onClick=${() => onClaim(mission.id)} aria-label=${`Claim ${mission.title} reward`} className="px-3.5 py-1.5 rounded-xl bg-[#ffd23f] hover:bg-[#ffe066] text-[#141e3c] text-xs sm:text-sm font-extrabold shadow-md cursor-pointer shrink-0">Claim ${rewardLabel}</button>`
+                          : html`<span className="px-2.5 py-1 rounded-xl bg-white/8 text-white/65 text-xs font-bold shrink-0">In Progress</span>`}
+                      </div>
+                    </div>
+                  `;
+                })}
+              </div>
+              <button type="button" onClick=${onClose} className="mt-5 w-full py-2.5 rounded-2xl bg-white/12 hover:bg-white/20 text-white text-base font-extrabold cursor-pointer">Back</button>
+            </div>
+          </div>
+        `;
+      };
+
+      const LeaderboardModal = ({ open, entries, bestScore, onClose }) => {
+        if (!open) return null;
+        const getRunnerName = (id) => CHARACTERS.find((c) => c.id === id)?.name ?? 'Ubaid';
+        return html`
+          <div role="dialog" aria-modal="true" aria-labelledby="leaderboard-title" className="fixed inset-0 z-30 flex items-center justify-center p-4 bg-[#0f172a]/75">
+            <div className="w-full max-w-md rounded-3xl bg-[#121c36] border-2 border-[#5be0ff]/60 p-5 sm:p-6 shadow-2xl text-white">
+              <div className="flex items-start justify-between gap-3 mb-4">
+                <div className="flex items-center gap-2.5">
+                  <div className="w-10 h-10 rounded-xl bg-[#ffd23f]/15 border border-[#ffd23f]/45 flex items-center justify-center shrink-0"><${TrophyIcon} className="w-6 h-6" /></div>
+                  <div>
+                    <h2 id="leaderboard-title" className="text-2xl font-extrabold leading-tight gali-text-shadow">Top 5 High Scores</h2>
+                    <p className="text-xs font-semibold text-white/70 tabular-nums">Local Hall of Fame · Best ${bestScore}</p>
+                  </div>
+                </div>
+                <button type="button" onClick=${onClose} aria-label="Close Leaderboard" className="w-9 h-9 rounded-xl bg-white/10 hover:bg-white/20 border border-white/15 flex items-center justify-center text-lg font-extrabold text-white/90 cursor-pointer">×</button>
+              </div>
+              ${entries.length === 0
+                ? html`
+                    <div className="rounded-2xl bg-white/6 border border-white/12 p-6 text-center">
+                      <p className="text-base font-extrabold text-white/90">No runs recorded yet</p>
+                      <p className="text-xs font-semibold text-white/65 mt-1">Dash down the Gali to set your first Top 5 score!</p>
+                    </div>
+                  `
+                : html`
+                    <ol className="flex flex-col gap-2.5" data-testid="leaderboard-list">
+                      ${entries.map((entry, idx) => {
+                        const rank = idx + 1;
+                        const rankBadgeClass = rank === 1 ? 'bg-[#ffd23f] text-[#141e3c] border-[#fef08a]' : rank === 2 ? 'bg-[#e2e8f0] text-[#141e3c] border-white' : rank === 3 ? 'bg-[#ff5a36] text-white border-[#fed7aa]' : 'bg-white/12 text-white/85 border-white/15';
+                        return html`
+                          <li key=${entry.id} data-testid=${`leaderboard-row-${rank}`} className=${`flex items-center justify-between gap-3 rounded-2xl px-3.5 py-2.5 border ${rank === 1 ? 'bg-[#1a294d] border-[#ffd23f]/65 shadow-md' : 'bg-white/8 border-white/12'}`}>
+                            <div className="flex items-center gap-3 min-w-0">
+                              <span className=${`w-8 h-8 rounded-xl border text-sm font-extrabold flex items-center justify-center shrink-0 tabular-nums ${rankBadgeClass}`}>#${rank}</span>
+                              <div className="min-w-0">
+                                <div className="text-sm sm:text-base font-extrabold text-white truncate">${getRunnerName(entry.characterId)}</div>
+                                <div className="flex items-center gap-2 text-xs font-bold text-white/70 tabular-nums">
+                                  <span className="text-[#5be0ff]">${entry.distance}m</span>
+                                  <span className="flex items-center gap-0.5 text-[#ffd23f]"><${CoinIcon} className="w-3.5 h-3.5" />${entry.runCoins}</span>
+                                  ${entry.dateKey && html`<span>· ${entry.dateKey}</span>`}
+                                </div>
+                              </div>
+                            </div>
+                            <div className="text-xl font-extrabold text-[#ffd23f] tabular-nums shrink-0">${entry.score}</div>
+                          </li>
+                        `;
+                      })}
+                    </ol>
+                  `}
+              <button type="button" onClick=${onClose} className="mt-5 w-full py-2.5 rounded-2xl bg-white/12 hover:bg-white/20 text-white text-base font-extrabold cursor-pointer">Back</button>
+            </div>
+          </div>
+        `;
+      };
+
+      const LoginStreakModal = ({ open, loginStreak, todayKey, onClaim, onClose }) => {
+        if (!open) return null;
+        const status = evaluateLoginStreakStatus(loginStreak, todayKey);
+        const displaySlot = Math.min(STREAK_COIN_REWARDS.length, status.activeStreakDay);
+        return html`
+          <div role="dialog" aria-modal="true" aria-labelledby="streak-title" className="fixed inset-0 z-30 flex items-center justify-center p-4 bg-[#0f172a]/75">
+            <div className="w-full max-w-md rounded-3xl bg-[#121c36] border-2 border-[#ffd23f]/70 p-5 sm:p-6 shadow-2xl text-white">
+              <div className="flex items-start justify-between gap-3 mb-4">
+                <div className="flex items-center gap-2.5">
+                  <div className="w-10 h-10 rounded-xl bg-[#ff5a36]/20 border border-[#ff5a36]/60 flex items-center justify-center shrink-0"><${StreakIcon} className="w-6 h-6" /></div>
+                  <div>
+                    <h2 id="streak-title" className="text-2xl font-extrabold leading-tight gali-text-shadow">Daily Login Streak</h2>
+                    <p className="text-xs font-semibold text-white/75 tabular-nums">
+                      ${status.claimedToday
+                        ? `Day ${status.activeStreakDay} Claimed · Come back tomorrow for +${status.nextDayRewardCoins} Coins`
+                        : `Day ${status.activeStreakDay} Ready · Consecutive days grow your coin bonus!`}
+                    </p>
+                  </div>
+                </div>
+                <button type="button" onClick=${onClose} aria-label="Close Daily Login Streak" className="w-9 h-9 rounded-xl bg-white/10 hover:bg-white/20 border border-white/15 flex items-center justify-center text-lg font-extrabold text-white/90 cursor-pointer">×</button>
+              </div>
+              <div className="grid grid-cols-4 gap-2 mb-5">
+                ${STREAK_COIN_REWARDS.map((coins, index) => {
+                  const dayNum = index + 1;
+                  const isPastClaimed = status.claimedToday ? dayNum <= displaySlot : dayNum < displaySlot;
+                  const isTodayClaimable = status.canClaimToday && dayNum === displaySlot;
+                  const isDaySeven = dayNum === STREAK_COIN_REWARDS.length;
+                  return html`
+                    <div key=${dayNum} data-testid=${`streak-day-${dayNum}`} className=${`${isDaySeven ? 'col-span-2' : ''} rounded-2xl p-2.5 border text-center flex flex-col items-center justify-center gap-1 transition-colors ${isTodayClaimable ? 'bg-[#ffd23f] text-[#141e3c] border-white shadow-lg' : isPastClaimed ? 'bg-[#16a34a]/25 border-[#86efac]/50 text-white' : 'bg-white/8 border-white/14 text-white/85'}`}>
+                      <span className=${`text-[11px] font-extrabold uppercase tracking-wide ${isTodayClaimable ? 'text-[#141e3c]' : isPastClaimed ? 'text-[#86efac]' : 'text-white/65'}`}>${isDaySeven ? 'Day 7+' : `Day ${dayNum}`}</span>
+                      <div className="flex items-center justify-center gap-1 text-sm sm:text-base font-extrabold tabular-nums"><${CoinIcon} className="w-4 h-4 shrink-0" /><span>+${coins}</span></div>
+                      <span className="text-[10px] font-extrabold leading-none">${isTodayClaimable ? 'READY!' : isPastClaimed ? 'Claimed ✓' : 'Locked'}</span>
+                    </div>
+                  `;
+                })}
+              </div>
+              <div className="flex flex-col gap-2.5">
+                ${status.canClaimToday
+                  ? html`
+                      <button type="button" onClick=${onClaim} className="arcade-btn w-full py-3 rounded-2xl text-white text-lg font-extrabold border-2 border-white/80 flex items-center justify-center gap-2 cursor-pointer">
+                        <${CoinIcon} className="w-5 h-5" />
+                        <span>Claim Day ${status.activeStreakDay} (+${status.todayRewardCoins} Coins)</span>
+                      </button>
+                    `
+                  : html`
+                      <div className="w-full py-2.5 rounded-2xl bg-[#16a34a]/20 border border-[#86efac]/40 text-[#86efac] text-sm font-extrabold text-center">
+                        Today's Bonus Claimed! Next: +${status.nextDayRewardCoins} Coins Tomorrow
+                      </div>
+                    `}
+                <button type="button" onClick=${onClose} className="w-full py-2.5 rounded-2xl bg-white/12 hover:bg-white/20 text-white text-base font-extrabold cursor-pointer">Back</button>
+              </div>
+            </div>
+          </div>
+        `;
+      };
+
+      // =========================================================================
+      // 6. ROOT APP & MOUNT
+      // =========================================================================
+      function App() {
+        const autostart = typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('autostart') === '1';
+        const [save, setSave] = useState(() => loadSaveData());
+        const [screenState, setScreenState] = useState(autostart ? 'playing' : 'title');
+        const [hud, setHud] = useState(() => ({
+          score: 0,
+          distance: 0,
+          runCoins: 0,
+          totalCoins: save.totalCoins,
+          keys: save.keys,
+          boards: save.boards,
+          multiplier: 1,
+          speed: 16,
+          activePowerups: { magnet: 0, multiplier: 0, jetpack: 0, sneakers: 0 },
+          boardRemaining: 0,
+          boardCooldown: 0,
+          revivesUsed: 0,
+          runStats: { ...ZERO_RUN_MISSION_STATS },
+        }));
+        const [banner, setBanner] = useState(null);
+        const [runSnapshot, setRunSnapshot] = useState(null);
+        const [activeAdReward, setActiveAdReward] = useState(null);
+        const [adReviveUsed, setAdReviveUsed] = useState(false);
+        const [missionsOpen, setMissionsOpen] = useState(false);
+        const [leaderboardOpen, setLeaderboardOpen] = useState(false);
+        const [streakOpen, setStreakOpen] = useState(false);
+
+        const canvasMountRef = useRef(null);
+        const engineRef = useRef(null);
+        const saveRef = useRef(save);
+        const screenRef = useRef(screenState);
+        const bannerTimerRef = useRef(null);
+        const prevRunStatsRef = useRef({ ...ZERO_RUN_MISSION_STATS });
+        const missionBannerIdRef = useRef(10000);
+
+        useEffect(() => {
+          saveRef.current = save;
+          persistSaveData(save);
+          soundEngine.setMuted(save.muted);
+          engineRef.current?.syncBank(save.totalCoins, save.keys, save.boards);
+        }, [save]);
+
+        useEffect(() => {
+          screenRef.current = screenState;
+          document.body.dataset.state = screenState;
+          engineRef.current?.setScreenState(screenState);
+        }, [screenState]);
+
+        useEffect(() => {
+          document.body.dataset.board = hud.boardRemaining > 0 ? 'active' : 'off';
+        }, [hud.boardRemaining]);
+
+        const showBanner = useCallback((msg) => {
+          setBanner(msg);
+          if (bannerTimerRef.current !== null) window.clearTimeout(bannerTimerRef.current);
+          bannerTimerRef.current = window.setTimeout(() => setBanner(null), 1600);
+        }, []);
+
+        const syncMissionProgress = useCallback((nextStats) => {
+          const prevStats = prevRunStatsRef.current;
+          prevRunStatsRef.current = nextStats;
+          const todayKey = getLocalDateKey();
+          const baseMissions = normalizeDailyMissions(saveRef.current.dailyMissions, todayKey);
+          const res = applyMissionProgress(baseMissions, prevStats, nextStats);
+          if (!res.changed) return;
+          setSave((prev) => {
+            const normalized = normalizeDailyMissions(prev.dailyMissions, todayKey);
+            const applied = applyMissionProgress(normalized, prevStats, nextStats);
+            if (!applied.changed && normalized === prev.dailyMissions) return prev;
+            return { ...prev, dailyMissions: applied.state };
+          });
+          if (res.newlyCompleted.length > 0) {
+            soundEngine.playPowerup();
+            showBanner({ id: missionBannerIdRef.current++, text: `Mission Complete: ${res.newlyCompleted[0].title}!`, tone: 'gold' });
+          }
+        }, [showBanner]);
+
+        useEffect(() => {
+          const mount = canvasMountRef.current;
+          if (!mount) return;
+          const initialSave = saveRef.current;
+          const engine = new GaliEngine(mount, initialSave.selectedCharacter, initialSave.totalCoins, initialSave.keys, initialSave.boards, {
+            onHudUpdate: (nextHud) => { setHud(nextHud); syncMissionProgress(nextHud.runStats); },
+            onBanner: (msg) => showBanner(msg),
+            onCoinCollected: (amount) => setSave((prev) => ({ ...prev, totalCoins: prev.totalCoins + amount })),
+            onKeyCollected: () => setSave((prev) => ({ ...prev, keys: prev.keys + 1 })),
+            onBoardConsumed: () => setSave((prev) => ({ ...prev, boards: Math.max(0, prev.boards - 1) })),
+            onCrash: (causeLabel, finalHud) => {
+              syncMissionProgress(finalHud.runStats);
+              const currentSave = saveRef.current;
+              const isNewBest = finalHud.score > currentSave.bestScore;
+              const bestScore = Math.max(currentSave.bestScore, finalHud.score);
+              const dateKey = getLocalDateKey();
+              setSave((prev) => {
+                const lb = recordLeaderboardScore(prev.highScores, {
+                  score: finalHud.score,
+                  distance: finalHud.distance,
+                  runCoins: finalHud.runCoins,
+                  characterId: prev.selectedCharacter,
+                  dateKey,
+                });
+                return { ...prev, bestScore: Math.max(prev.bestScore, finalHud.score), highScores: lb.entries };
+              });
+              setRunSnapshot({
+                score: finalHud.score,
+                bestScore,
+                isNewBest,
+                distance: finalHud.distance,
+                runCoins: finalHud.runCoins,
+                keysRemaining: finalHud.keys,
+                boardsRemaining: finalHud.boards,
+                revivesUsed: finalHud.revivesUsed,
+                causeLabel,
+              });
+              setScreenState('gameover');
+            },
+          });
+          engineRef.current = engine;
+          if (autostart) {
+            prevRunStatsRef.current = { ...ZERO_RUN_MISSION_STATS };
+            engine.startNewRun();
+          }
+          return () => {
+            if (bannerTimerRef.current !== null) window.clearTimeout(bannerTimerRef.current);
+            engine.dispose();
+            engineRef.current = null;
+          };
+        }, [autostart, showBanner, syncMissionProgress]);
+
+        const startRun = useCallback(() => {
+          if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+          prevRunStatsRef.current = { ...ZERO_RUN_MISSION_STATS };
+          const todayKey = getLocalDateKey();
+          setSave((prev) => {
+            const normalized = normalizeDailyMissions(prev.dailyMissions, todayKey);
+            return normalized.dateKey !== prev.dailyMissions.dateKey ? { ...prev, dailyMissions: normalized } : prev;
+          });
+          setRunSnapshot(null);
+          setBanner(null);
+          setAdReviveUsed(false);
+          setMissionsOpen(false);
+          setLeaderboardOpen(false);
+          setStreakOpen(false);
+          setScreenState('playing');
+          engineRef.current?.startNewRun();
+        }, []);
+
+        const handleToggleMute = useCallback(() => setSave((prev) => ({ ...prev, muted: !prev.muted })), []);
+
+        const handleSelectCharacter = useCallback((charId) => {
+          const res = unlockOrSelectCharacter(saveRef.current, charId);
+          if (res.ok) {
+            setSave(res.save);
+            engineRef.current?.setCharacter(res.save.selectedCharacter);
+            soundEngine.unlock();
+            soundEngine.playCoin();
+          }
+          return { ok: res.ok, reason: res.reason };
+        }, []);
+
+        const handleBuyBoard = useCallback(() => {
+          const res = buyBoardWithKeys(saveRef.current);
+          if (res.ok) {
+            setSave(res.save);
+            soundEngine.unlock();
+            soundEngine.playPowerup();
+          }
+          return { ok: res.ok, reason: res.reason };
+        }, []);
+
+        const handleClaimAdReward = useCallback((reward) => {
+          setActiveAdReward(null);
+          soundEngine.unlock();
+          if (reward === 'revive') {
+            setAdReviveUsed(true);
+            setRunSnapshot(null);
+            setScreenState('playing');
+            engineRef.current?.reviveFromAd();
+            return;
+          }
+          setSave((prev) => grantAdReward(prev, reward));
+          soundEngine.playPowerup();
+        }, []);
+
+        const handleReviveWithKey = useCallback(() => {
+          if (!runSnapshot) return;
+          const cost = computeReviveKeyCost(runSnapshot.revivesUsed);
+          if (saveRef.current.keys < cost) return;
+          setSave((prev) => ({ ...prev, keys: prev.keys - cost }));
+          setRunSnapshot(null);
+          setScreenState('playing');
+          engineRef.current?.reviveWithKey(cost);
+        }, [runSnapshot]);
+
+        const handleOpenMissions = useCallback(() => {
+          const todayKey = getLocalDateKey();
+          setSave((prev) => {
+            const normalized = normalizeDailyMissions(prev.dailyMissions, todayKey);
+            return normalized.dateKey !== prev.dailyMissions.dateKey ? { ...prev, dailyMissions: normalized } : prev;
+          });
+          setMissionsOpen(true);
+        }, []);
+
+        const handleClaimMission = useCallback((missionId) => {
+          const res = claimMissionReward(saveRef.current, missionId);
+          if (!res.ok) return;
+          setSave(res.save);
+          soundEngine.unlock();
+          soundEngine.playPowerup();
+        }, []);
+
+        const handleClaimStreak = useCallback(() => {
+          const res = claimDailyLoginReward(saveRef.current, getLocalDateKey());
+          if (!res.ok) return;
+          setSave(res.save);
+          soundEngine.unlock();
+          soundEngine.playPowerup();
+        }, []);
+
+        useEffect(() => {
+          const onKeyDown = (e) => {
+            if (e.repeat) return;
+            if (e.code === 'KeyM') { handleToggleMute(); return; }
+            if (missionsOpen || leaderboardOpen || streakOpen || activeAdReward !== null) {
+              if (e.code === 'Escape') {
+                if (missionsOpen) setMissionsOpen(false);
+                if (leaderboardOpen) setLeaderboardOpen(false);
+                if (streakOpen) setStreakOpen(false);
+              }
+              return;
+            }
+            const cur = screenRef.current;
+            if (cur === 'title' && (e.code === 'Enter' || e.code === 'Space')) { e.preventDefault(); startRun(); }
+            else if (cur === 'playing' && (e.code === 'Escape' || e.code === 'KeyP')) { e.preventDefault(); setScreenState('paused'); }
+            else if (cur === 'paused' && (e.code === 'Escape' || e.code === 'KeyP')) { e.preventDefault(); setScreenState('playing'); }
+            else if (cur === 'gameover' && e.code === 'Enter') { e.preventDefault(); startRun(); }
+          };
+          window.addEventListener('keydown', onKeyDown);
+          return () => window.removeEventListener('keydown', onKeyDown);
+        }, [activeAdReward, handleToggleMute, leaderboardOpen, missionsOpen, startRun, streakOpen]);
+
+        const claimableMissionsCount = countMissionSummary(save.dailyMissions).claimable;
+
+        return html`
+          <main className="relative w-full h-full overflow-hidden bg-[#7ad0ff]">
+            <div ref=${canvasMountRef} data-testid="gali-canvas-mount" className="absolute inset-0 w-full h-full" />
+            ${screenState === 'title' && html`
+              <${TitleOverlay}
+                save=${save}
+                onStart=${startRun}
+                onSelectCharacter=${handleSelectCharacter}
+                onBuyBoard=${handleBuyBoard}
+                onWatchAd=${(kind) => setActiveAdReward(kind)}
+                onOpenMissions=${handleOpenMissions}
+                onOpenLeaderboard=${() => setLeaderboardOpen(true)}
+                onOpenStreak=${() => setStreakOpen(true)}
+                onToggleMute=${handleToggleMute}
+              />
+            `}
+            ${(screenState === 'playing' || screenState === 'paused' || screenState === 'gameover') && html`
+              <${GameHud}
+                hud=${hud}
+                muted=${save.muted}
+                banner=${banner}
+                onPause=${() => setScreenState((s) => (s === 'playing' ? 'paused' : 'playing'))}
+                onToggleMute=${handleToggleMute}
+              />
+            `}
+            <${GameModals}
+              screenState=${screenState}
+              runSnapshot=${runSnapshot}
+              canAdRevive=${!adReviveUsed}
+              claimableMissionsCount=${claimableMissionsCount}
+              onResume=${() => setScreenState('playing')}
+              onRestart=${startRun}
+              onBackToTitle=${() => { setRunSnapshot(null); setBanner(null); setScreenState('title'); }}
+              onReviveWithKey=${handleReviveWithKey}
+              onWatchAdRevive=${() => setActiveAdReward('revive')}
+              onOpenMissions=${handleOpenMissions}
+              onOpenLeaderboard=${() => setLeaderboardOpen(true)}
+            />
+            <${DailyMissionsModal} open=${missionsOpen} missionsState=${save.dailyMissions} onClaim=${handleClaimMission} onClose=${() => setMissionsOpen(false)} />
+            <${LeaderboardModal} open=${leaderboardOpen} entries=${save.highScores} bestScore=${save.bestScore} onClose=${() => setLeaderboardOpen(false)} />
+            <${LoginStreakModal} open=${streakOpen} loginStreak=${save.loginStreak} todayKey=${getLocalDateKey()} onClaim=${handleClaimStreak} onClose=${() => setStreakOpen(false)} />
+            <${RewardedAdModal} rewardKind=${activeAdReward} onClaim=${handleClaimAdReward} onClose=${() => setActiveAdReward(null)} />
+          </main>
+        `;
+      }
+
+      createRoot(document.getElementById('root')).render(html`<${App} />`);
+    </script>
+  </body>
+</html>
